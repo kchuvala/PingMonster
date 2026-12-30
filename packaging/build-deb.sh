@@ -11,6 +11,7 @@ mkdir -p "$ROOT/DEBIAN" "$WORK/debian"
 make install PREFIX=/usr DESTDIR="$ROOT"
 strip --strip-unneeded "$ROOT/usr/bin/pingmonster"
 install -Dm644 README.md "$ROOT/usr/share/doc/pingmonster/README.md"
+install -Dm644 LICENSE "$ROOT/usr/share/doc/pingmonster/copyright"
 
 # Work out the library dependencies from the program itself.
 printf 'Source: pingmonster\n\nPackage: pingmonster\nArchitecture: any\n' > "$WORK/debian/control"

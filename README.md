@@ -117,3 +117,7 @@ Most distributions let every user send pings. PingMonster also falls back to the
 - `tests/`: core tests
 - `Doxyfile`: settings for the code reference. `make docs` (needs `doxygen`) writes it to `build/docs/html/index.html` and reports anything left undocumented.
 - `res/`: icons and logo. `pingmonster.svg` is the icon, `pingmonster-small.svg` the simpler drawing used up to 32 pixels, and `pingmonster-logo.svg` and `pingmonster-logo-dark.svg` the logo for light and dark backgrounds.
+
+## License
+
+MIT. See the `LICENSE` file.

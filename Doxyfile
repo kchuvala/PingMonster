@@ -12,19 +12,23 @@ STRIP_FROM_PATH        = .
 TAB_SIZE               = 4
 
 # Input
-INPUT                  = README.md core gtk win32 tests
-FILE_PATTERNS          = *.h *.cpp *.md
+# The GTK front end (gtk/) is left out on purpose.
+INPUT                  = README.md docs core win32 tests
+FILE_PATTERNS          = *.h *.cpp *.md *.dox
+# Lets docs/license.dox include the LICENSE file
+EXAMPLE_PATH           = .
+EXAMPLE_PATTERNS       = LICENSE
 IMAGE_PATH             = .
 RECURSIVE              = YES
 USE_MDFILE_AS_MAINPAGE = README.md
 MARKDOWN_ID_STYLE      = GITHUB
 
-# What to document. Internal functions are included; most of the program is internal.
+# What to document. Private members and static functions are included, anonymous namespaces are not.
 EXTRACT_ALL            = NO
 EXTRACT_PRIVATE        = YES
 EXTRACT_STATIC         = YES
 EXTRACT_LOCAL_CLASSES  = YES
-EXTRACT_ANON_NSPACES   = YES
+EXTRACT_ANON_NSPACES   = NO
 SORT_MEMBER_DOCS       = NO
 BUILTIN_STL_SUPPORT    = YES
 

@@ -22,6 +22,7 @@ struct Item {
     int id = 0;                            ///< Host id.
     std::string address;                   ///< Hostname or IPv4 address.
     int interval = 30;                     ///< Time between pings, in seconds.
+    int tcpPort = 0;                       ///< TCP port to try when a ping fails; 0 for none.
     bool paused = false;                   ///< True if the host must not be pinged.
     bool busy = false;                     ///< True while a ping is in flight.
     int misses = 0;                        ///< Failed pings in a row.
@@ -31,12 +32,14 @@ struct Item {
     HostStatus st;                         ///< Status shown to the user.
 };
 
-/** @brief State shared by the monitor and its threads. Everything except Shared::ping is guarded by the mutex. */
+/** @brief State shared by the monitor and its threads. Everything except the two functions is guarded by the mutex. */
 struct Monitor::Shared {
     mutable std::mutex m;                  ///< Guards the other members.
     std::condition_variable cv;            ///< Wakes workers when the schedule changes.
     std::vector<Item> items;               ///< One entry per host.
     PingFn ping;                           ///< Performs a ping; set once, before any thread starts.
+    ConfirmFn confirm;                     ///< Checks a silent host; set once, before any thread starts.
+    bool arp = true;                       ///< True to try ARP when a ping fails.
     int timeoutMs = 2000;                  ///< Longest wait for a reply, in milliseconds.
     int maxMisses = 2;                     ///< Failed pings in a row before a state change.
     bool stop = false;                     ///< Tells the workers to exit.
@@ -52,8 +55,12 @@ struct Monitor::Shared {
  *
  * @param[in] fn Function that performs one ping. It runs on worker threads, so it must be
  *     thread-safe.
+ * @param[in] confirm Function that checks a host that did not answer; must be thread-safe too.
  */
-Monitor::Monitor(PingFn fn) : s_(std::make_shared<Shared>()) { s_->ping = std::move(fn); }
+Monitor::Monitor(PingFn fn, ConfirmFn confirm) : s_(std::make_shared<Shared>()) {
+    s_->ping = std::move(fn);
+    s_->confirm = std::move(confirm);
+}
 
 /**
  * @brief Tells the workers to stop and returns at once.
@@ -86,12 +93,13 @@ void Monitor::update(const Config& cfg, bool pauseAll) {
         const bool paused = pauseAll || groupOff || !h.enabled;
         auto old = std::find_if(s_->items.begin(), s_->items.end(), [&](const Item& i) { return i.id == h.id; });
         const bool known = old != s_->items.end();
-        const bool keep = known && old->address == h.address;
+        const bool keep = known && old->address == h.address && old->tcpPort == h.tcpPort;
         Item it;
         if (keep) it = *old;
         it.id = h.id;
         it.address = h.address;
         it.interval = h.interval;
+        it.tcpPort = h.tcpPort;
         if (!keep || it.paused != paused) {
             it.epoch = ++s_->epoch;
             it.busy = false;
@@ -99,6 +107,7 @@ void Monitor::update(const Config& cfg, bool pauseAll) {
             it.st.pinging = false;
             it.st.state = paused ? State::Paused : State::Waiting;
             it.st.ms = -1;
+            it.st.via.clear();
             it.due = now + milliseconds(15 * fresh++);   // avoid one big burst
         } else {
             it.due = std::min(it.due, now + seconds(h.interval));
@@ -111,6 +120,7 @@ void Monitor::update(const Config& cfg, bool pauseAll) {
     s_->items = std::move(next);
     s_->timeoutMs = cfg.timeoutMs;
     s_->maxMisses = cfg.misses;
+    s_->arp = cfg.arpCheck;
     ++s_->version;
     const size_t want = std::min<size_t>(32, s_->items.size());
     for (; s_->threads < want; ++s_->threads) std::thread(worker, s_).detach();
@@ -182,9 +192,16 @@ void Monitor::worker(std::shared_ptr<Shared> s) {
         next->due = start + seconds(next->interval);
         const uint64_t epoch = next->epoch;
         const std::string address = next->address;
-        const int timeout = s->timeoutMs;
+        const int timeout = s->timeoutMs, port = next->tcpPort;
+        const bool arp = s->arp;
         l.unlock();
         PingResult r = s->ping(address, timeout);
+        std::string via;
+        if ((r.state == State::Offline || r.state == State::Unreachable) && !r.ip.empty()) via = s->confirm(r.ip, timeout, arp, port);
+        if (!via.empty()) {
+            r.state = State::OnlineNoPing;
+            r.detail = "Did not answer the ping, but answered " + via;
+        }
         l.lock();
         if (s->stop) break;
 
@@ -193,7 +210,7 @@ void Monitor::worker(std::shared_ptr<Shared> s) {
         it->busy = false;
         s->cv.notify_one();                          // this host needs a waiter for its next turn
         if (!r.ip.empty()) it->st.ip = r.ip;
-        if (r.state == State::Online) {
+        if (r.state == State::Online || r.state == State::OnlineNoPing) {
             it->misses = 0;
             it->st.lastSeen = std::time(nullptr);
         } else if (r.state != State::Error && ++it->misses < s->maxMisses) {
@@ -203,6 +220,7 @@ void Monitor::worker(std::shared_ptr<Shared> s) {
         }
         it->st.state = r.state;
         it->st.ms = r.ms;
+        it->st.via = via;
         it->st.detail = r.detail;
         ++s->version;
     }

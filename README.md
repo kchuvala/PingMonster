@@ -20,7 +20,7 @@ The Windows program is one file with no DLLs to ship. On Linux, `sudo make insta
 ## Debian / Ubuntu package
 
 ```sh
-sudo apt install ./pingmonster_1.3.0_amd64.deb    # install, with anything it needs
+sudo apt install ./pingmonster_1.4.0_amd64.deb    # install, with anything it needs
 sudo apt remove pingmonster                       # uninstall; your settings are kept
 ```
 
@@ -43,8 +43,8 @@ sudo apt remove pingmonster                       # uninstall; your settings are
 
 Enter a subnet such as `192.168.1.0/24` (or `192.168.1.0/255.255.255.0`), or pick one of the networks this computer is on. Hosts that answer appear as they are found. New ones are checked; **Add selected** puts them in a group named "Scanned", which is created if needed. Hosts that are already in your list are shown but not added again. From there you can rename them or move them to other groups.
 
-- The largest subnet is a /16. A /24 takes about ten seconds and a /16 up to about 40 minutes; you can stop at any time and keep what was found.
-- Each address gets two pings of up to one second. Devices that ignore pings or are asleep are not found.
+- The largest subnet is a /16. A /24 takes about ten to twenty seconds, and a /16 can take an hour or more; you can stop at any time and keep what was found.
+- Each address gets two pings of up to one second. On your own subnet, ARP also finds devices that ignore pings. Devices that are asleep may still be missed.
 - Names come from your router's or network's DNS. Hosts without one are named after their address.
 - In WSL2 the suggested subnet is usually WSL's own virtual network. Type your home or office subnet instead.
 - Scan only networks you are allowed to scan.
@@ -54,6 +54,7 @@ Enter a subnet such as `192.168.1.0/24` (or `192.168.1.0/255.255.255.0`), or pic
 | State | Meaning |
 |---|---|
 | Online | Replied to the last ping |
+| Online (no ping) | Did not answer the ping, but answered ARP or a TCP connection. Counts as online |
 | Offline | No reply before the timeout |
 | Unreachable | A router or this computer reported no route to the host |
 | Name not found | The hostname has no IPv4 address |
@@ -64,7 +65,18 @@ Enter a subnet such as `192.168.1.0/24` (or `192.168.1.0/255.255.255.0`), or pic
 
 By default a host changes state after two failed pings in a row, with the second sent one second after the first, so one lost packet does not raise a false alarm. Set this to 1 in Settings to react to every miss.
 
-A switched-off device on your own network normally shows as Offline. The "unreachable" report for it takes about three seconds, which is longer than the default two-second timeout. Raise the timeout to 4000 ms to see Unreachable instead. Some devices, including many Windows PCs, ignore pings and always look offline.
+A switched-off device on your own network normally shows as Offline. The "unreachable" report for it takes about three seconds, which is longer than the default two-second timeout. Raise the timeout to 4000 ms to see Unreachable instead.
+
+## Hosts that ignore pings
+
+Some devices, including many Windows PCs, are set to ignore pings. When a ping fails, PingMonster makes up to two more checks. If either is answered, the host is shown as "Online (no ping)", and the Response column says which one worked.
+
+- **ARP** asks the local network who has the address. It works for hosts on the same subnet as this computer and is on by default; turn it off in Settings, on the General tab. The subnet scan uses it too.
+- **TCP** tries to connect to a port you set for that host, such as 443 for a web server or 445 for a Windows PC. It works across routers. A refused connection also counts as an answer. No data is sent.
+
+Neither check is proof when nothing answers: a phone that is asleep may miss all of them. ARP can also be wrong in two ways. After a device leaves, it can keep showing as online for up to about a minute, and a router set up for "proxy ARP" answers for addresses that are not in use. If a scan finds a host at every address, turn ARP off.
+
+In WSL2's default network mode, ARP cannot see your real network. TCP checks still work there.
 
 ## Settings file
 
@@ -82,6 +94,7 @@ You can edit it while PingMonster is running; changes load within a few seconds.
 [General]
 default_interval = 360
 timeout_ms = 2000
+arp_check = yes
 misses_before_offline = 2
 always_on_top = no
 list_font = DejaVu Sans
@@ -100,6 +113,7 @@ name = Living Room TV
 address = 192.168.1.20
 group = TV Boxes
 interval = 15
+tcp_port = 0
 enabled = yes
 always_visible = yes
 ```

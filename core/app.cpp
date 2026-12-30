@@ -458,7 +458,7 @@ View App::view(bool skipCollapsed) const {
             const HostStatus& st = snap[h.id];
             ++members;
             ++total[int(st.state)];
-            online += st.state == State::Online;
+            online += st.state == State::Online || st.state == State::OnlineNoPing;
             const State show = st.pinging ? State::Pinging : st.state;   // totals keep the last result
             if (h.pinned) {
                 Tile t;
@@ -482,7 +482,7 @@ View App::view(bool skipCollapsed) const {
             r.state = show;
             r.cells[0] = h.name;
             r.cells[1] = stateName(show);
-            r.cells[2] = msText(st.ms);
+            r.cells[2] = st.via.empty() ? msText(st.ms) : st.via;
             r.cells[3] = h.address + (st.ip.empty() || st.ip == h.address ? "" : " (" + st.ip + ")");
             r.cells[4] = timeText(st.lastSeen);
             r.cells[5] = intervalText(h.interval);

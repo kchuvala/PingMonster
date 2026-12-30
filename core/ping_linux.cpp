@@ -5,6 +5,7 @@
  * Tries, in order: an unprivileged ping socket, a raw socket (needs CAP_NET_RAW), and the system "ping" command.
  */
 #include "ping.h"
+#include <algorithm>
 #include <arpa/inet.h>
 #include <atomic>
 #include <cerrno>
@@ -15,6 +16,9 @@
 #include <fstream>
 #include <ifaddrs.h>
 #include <linux/errqueue.h>
+#include <linux/neighbour.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -130,6 +134,63 @@ std::string suggestSubnet(uint32_t ip, int prefix) {
     char text[INET_ADDRSTRLEN] = "";
     inet_ntop(AF_INET, &net, text, sizeof text);
     return std::string(text) + "/" + std::to_string(prefix);
+}
+
+/**
+ * @brief Tests whether a connection was refused by a router or firewall instead of the host itself.
+ *
+ * @param[in] fd Socket whose connection was refused; needs the IP_RECVERR option.
+ * @param[in] ip Address of the host in network byte order.
+ * @return True if the refusal was an ICMP message from another address.
+ */
+bool refusedByOther(int fd, in_addr_t ip) {
+    char ctl[512], body[128];
+    iovec iov{body, sizeof body};
+    msghdr m{};
+    m.msg_iov = &iov; m.msg_iovlen = 1;
+    m.msg_control = ctl; m.msg_controllen = sizeof ctl;
+    if (recvmsg(fd, &m, MSG_ERRQUEUE | MSG_DONTWAIT) < 0) return false;       // refused by TCP itself
+    for (cmsghdr* c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+        if (c->cmsg_level != SOL_IP || c->cmsg_type != IP_RECVERR) continue;
+        auto* e = reinterpret_cast<sock_extended_err*>(CMSG_DATA(c));
+        auto* from = reinterpret_cast<sockaddr_in*>(SO_EE_OFFENDER(e));
+        if (e->ee_origin == SO_EE_ORIGIN_ICMP && from->sin_family == AF_INET && from->sin_addr.s_addr != ip) return true;
+    }
+    return false;
+}
+
+/**
+ * @brief Looks up an address in the kernel's neighbor (ARP) table.
+ *
+ * @param[in] ip Address in network byte order.
+ * @return NUD_* state of the entry, or 0 if there is none.
+ */
+int neighborState(in_addr_t ip) {
+    Fd s{socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE)};
+    if (s.fd < 0) return 0;
+    timeval limit{1, 0};
+    setsockopt(s.fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
+    struct { nlmsghdr h; ndmsg n; } req{};
+    req.h.nlmsg_len = sizeof req;
+    req.h.nlmsg_type = RTM_GETNEIGH;
+    req.h.nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP;
+    req.n.ndm_family = AF_INET;
+    if (send(s.fd, &req, sizeof req, 0) < 0) return 0;
+    int state = 0;
+    alignas(nlmsghdr) char buf[32768];
+    while (true) {
+        const ssize_t n = recv(s.fd, buf, sizeof buf, 0);
+        if (n <= 0) return state;
+        int len = int(n);
+        for (auto* h = reinterpret_cast<nlmsghdr*>(buf); NLMSG_OK(h, unsigned(len)); h = NLMSG_NEXT(h, len)) {
+            if (h->nlmsg_type == NLMSG_DONE || h->nlmsg_type == NLMSG_ERROR) return state;
+            if (h->nlmsg_type != RTM_NEWNEIGH) continue;
+            auto* m = static_cast<ndmsg*>(NLMSG_DATA(h));
+            int left = int(h->nlmsg_len) - int(NLMSG_LENGTH(sizeof *m));
+            for (auto* a = reinterpret_cast<rtattr*>(reinterpret_cast<char*>(m) + NLMSG_ALIGN(sizeof *m)); RTA_OK(a, left); a = RTA_NEXT(a, left))
+                if (a->rta_type == NDA_DST && RTA_PAYLOAD(a) == sizeof ip && !std::memcmp(RTA_DATA(a), &ip, sizeof ip)) state |= m->ndm_state;
+        }
+    }
 }
 
 } // namespace
@@ -280,6 +341,55 @@ std::vector<std::string> localSubnets() {
     freeifaddrs(list);
     out.insert(out.end(), others.begin(), others.end());
     return out;
+}
+
+/**
+ * Linux: lets the kernel do the asking and reads the outcome from its neighbor table, which needs no
+ * special rights. The result is described in ping.h. An old entry is checked again by the kernel, which
+ * takes it up to eight seconds. An answer less than about a minute old is accepted as it is.
+ */
+bool answersArp(const std::string& ip) {
+    sockaddr_in dst{};
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(9);                   // "discard"; any packet makes the kernel check the neighbor
+    if (inet_pton(AF_INET, ip.c_str(), &dst.sin_addr) != 1) return false;
+    if (!neighborState(dst.sin_addr.s_addr)) return false;     // the failed ping would have left an entry
+    Fd s{socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0)};
+    if (s.fd >= 0) sendto(s.fd, "", 0, 0, reinterpret_cast<sockaddr*>(&dst), sizeof dst);
+    const auto deadline = Clock::now() + std::chrono::seconds(9);
+    while (true) {
+        const int state = neighborState(dst.sin_addr.s_addr);
+        if (state & NUD_REACHABLE) return true;
+        if (!(state & (NUD_INCOMPLETE | NUD_STALE | NUD_DELAY | NUD_PROBE)) || Clock::now() > deadline) return false;
+        usleep(200000);
+    }
+}
+
+/**
+ * Linux: uses a non-blocking connect(). Parameters and result are described in ping.h.
+ */
+bool answersTcp(const std::string& ip, int port, int timeoutMs) {
+    sockaddr_in dst{};
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(uint16_t(port));
+    if (inet_pton(AF_INET, ip.c_str(), &dst.sin_addr) != 1) return false;
+    Fd s{socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0)};
+    if (s.fd < 0) return false;
+    int on = 1;
+    setsockopt(s.fd, SOL_IP, IP_RECVERR, &on, sizeof on);      // for refusedByOther()
+    int err = connect(s.fd, reinterpret_cast<sockaddr*>(&dst), sizeof dst) ? errno : 0;
+    if (err == EINPROGRESS) {
+        pollfd p{s.fd, POLLOUT, 0};
+        const auto deadline = Clock::now() + std::chrono::milliseconds(timeoutMs);
+        int n;
+        do {
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+            n = poll(&p, 1, int(std::max<long long>(0, left)));
+        } while (n < 0 && errno == EINTR);
+        socklen_t len = sizeof err;
+        if (n <= 0 || getsockopt(s.fd, SOL_SOCKET, SO_ERROR, &err, &len)) return false;
+    }
+    return err == 0 || (err == ECONNREFUSED && !refusedByOther(s.fd, dst.sin_addr.s_addr));
 }
 
 } // namespace pm

@@ -13,6 +13,7 @@ namespace pm {
 /** @brief State of a host. */
 enum class State {
     Online,                                ///< Replied to the last ping.
+    OnlineNoPing,                          ///< Ignored the last ping but answered another check.
     Offline,                               ///< No reply before the timeout.
     Unreachable,                           ///< The network reported no route to the host.
     Unresolved,                            ///< The hostname has no IPv4 address.
@@ -72,6 +73,7 @@ struct Host {
     std::string address;                   ///< Hostname or IPv4 address.
     std::string group;                     ///< Name of its group; empty if ungrouped.
     int interval = kDefaultInterval;       ///< Time between pings, in seconds.
+    int tcpPort = 0;                       ///< TCP port to try when a ping fails; 0 for none.
     bool enabled = true;                   ///< False while the host is paused.
     bool pinned = false;                   ///< True to show it always, above the scrolling list.
     IniSection src;                        ///< Section it was read from, kept for its comments.
@@ -82,6 +84,7 @@ struct Config {
     int defaultInterval = kDefaultInterval; ///< Interval given to new hosts, in seconds.
     int timeoutMs = 2000;                  ///< Longest wait for a reply, in milliseconds.
     int misses = 2;                        ///< Failed pings in a row before a host changes state.
+    bool arpCheck = true;                  ///< True to try ARP when a ping fails.
     bool alwaysOnTop = false;              ///< True to keep the main window above others.
     bool ungroupedCollapsed = false;       ///< True if the "Ungrouped" heading is folded.
     std::string listFont;                  ///< Font family of the host list; empty for the system font.

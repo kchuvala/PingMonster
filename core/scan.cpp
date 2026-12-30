@@ -79,6 +79,8 @@ std::string parseSubnet(const std::string& textIn, Subnet& out) {
 struct Scanner::Shared {
     Monitor::PingFn ping;                  ///< Performs one ping; not changed after the start.
     NameFn name;                           ///< Performs one name lookup; not changed after the start.
+    Monitor::ConfirmFn confirm;            ///< Checks a silent address; not changed after the start.
+    bool arp = true;                       ///< True to try ARP; not changed after the start.
     Subnet net;                            ///< Addresses to scan; not changed after the start.
     mutable std::mutex m;                  ///< Guards the members below.
     uint32_t next = 0;                     ///< Index of the next address to ping.
@@ -91,8 +93,10 @@ struct Scanner::Shared {
  *
  * @param[in] ping Function that performs one ping; must be thread-safe.
  * @param[in] name Function that finds the name of an address; must be thread-safe.
+ * @param[in] confirm Function that checks an address that did not answer pings; must be thread-safe.
  */
-Scanner::Scanner(Monitor::PingFn ping, NameFn name) : ping_(std::move(ping)), name_(std::move(name)) {}
+Scanner::Scanner(Monitor::PingFn ping, NameFn name, Monitor::ConfirmFn confirm)
+    : ping_(std::move(ping)), name_(std::move(name)), confirm_(std::move(confirm)) {}
 
 /**
  * @brief Stops the scan and returns at once. Pings in flight finish in the background.
@@ -103,12 +107,15 @@ Scanner::~Scanner() { stop(); }
  * @brief Starts a scan, replacing the current one.
  *
  * @param[in] net Addresses to scan, from parseSubnet().
+ * @param[in] arp True to try ARP on addresses that do not answer pings.
  */
-void Scanner::start(const Subnet& net) {
+void Scanner::start(const Subnet& net, bool arp) {
     stop();
     s_ = std::make_shared<Shared>();
     s_->ping = ping_;
     s_->name = name_;
+    s_->confirm = confirm_;
+    s_->arp = arp;
     s_->net = net;
     s_->progress.total = net.count;
     s_->progress.running = net.count > 0;
@@ -154,6 +161,12 @@ void Scanner::worker(std::shared_ptr<Shared> s) {
             r = s->ping(address, kScanTimeoutMs);
             l.lock();
         }
+        if (s->arp && !s->stop && (r.state == State::Offline || r.state == State::Unreachable)) {
+            l.unlock();
+            h.via = s->confirm(address, kScanTimeoutMs, true, 0);
+            l.lock();
+            if (!h.via.empty()) r.state = State::Online;
+        }
         if (r.state == State::Online && !s->stop) {
             h.ms = r.ms;
             l.unlock();
@@ -171,6 +184,17 @@ void Scanner::worker(std::shared_ptr<Shared> s) {
         }
         p.running = ++p.done < p.total;
     }
+}
+
+/**
+ * @brief Describes a host found by a scan.
+ *
+ * @param[in] f Host.
+ * @param[in] isNew True if it is not in the list yet.
+ * @return Text such as "New" or "Already in list, no ping".
+ */
+std::string scanNote(const FoundHost& f, bool isNew) {
+    return std::string(isNew ? "New" : "Already in list") + (f.via.empty() ? "" : ", no ping");
 }
 
 /**

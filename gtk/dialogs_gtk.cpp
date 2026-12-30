@@ -239,7 +239,7 @@ enum {
     SCAN_NEW,                              ///< Whether the host is not in the list yet.
     SCAN_ADDRESS,                          ///< Address.
     SCAN_NAME,                             ///< Name.
-    SCAN_NOTE,                             ///< "New" or "Already in list".
+    SCAN_NOTE,                             ///< Status from scanNote().
     SCAN_IP,                               ///< Address as a number.
     SCAN_COUNT                             ///< Number of columns.
 };
@@ -281,7 +281,7 @@ void ScanUi::toggleScan() {
         gtk_list_store_clear(store);
         started = true;
         stopped = false;
-        scanner.start(net);
+        scanner.start(net, app.cfg.arpCheck);
     }
     update();
 }
@@ -303,7 +303,7 @@ void ScanUi::update() {
             gtk_list_store_append(store, &it);
             gtk_list_store_set(store, &it, SCAN_ADD, isNew && !skipped.count(f.ip), SCAN_NEW, isNew,
                                SCAN_ADDRESS, ipText(f.ip).c_str(), SCAN_NAME, f.name.c_str(),
-                               SCAN_NOTE, isNew ? "New" : "Already in list", SCAN_IP, f.ip, -1);
+                               SCAN_NOTE, scanNote(f, isNew).c_str(), SCAN_IP, f.ip, -1);
         }
     }
     gtk_button_set_label(GTK_BUTTON(button), p.running ? "Stop" : "Scan");
@@ -332,6 +332,7 @@ struct Settings {
     GtkWidget* timeout = nullptr;          ///< Reply timeout.
     GtkWidget* misses = nullptr;           ///< Failed pings before a state change.
     GtkWidget* font = nullptr;             ///< Host list font.
+    GtkWidget* arp = nullptr;              ///< "Use ARP" check box.
     GtkWidget* top = nullptr;              ///< "Keep on top" check box.
 
     /**
@@ -517,6 +518,7 @@ bool Settings::apply() {
     edit.defaultInterval = spinValue(interval);
     edit.timeoutMs = spinValue(timeout);
     edit.misses = spinValue(misses);
+    edit.arpCheck = checked(arp);
     edit.alwaysOnTop = checked(top);
     for (int i = 0; i < kStateCount; ++i) {
         GdkRGBA c;
@@ -673,8 +675,10 @@ bool hostDialog(GtkWindow* parent, const Config& cfg, Host& h) {
     addRow(grid, 1, "_Hostname or IPv4 address", addr);
     addRow(grid, 2, "_Group", group);
     addRow(grid, 3, "Ping _every", every, "seconds");
-    gtk_grid_attach(GTK_GRID(grid), pinned, 1, 4, 2, 1);
-    gtk_grid_attach(GTK_GRID(grid), on, 1, 5, 2, 1);
+    GtkWidget* port = spin(0, 65535, h.tcpPort);
+    addRow(grid, 4, "_TCP port", port, "tried if a ping fails; 0 for none");
+    gtk_grid_attach(GTK_GRID(grid), pinned, 1, 5, 2, 1);
+    gtk_grid_attach(GTK_GRID(grid), on, 1, 6, 2, 1);
     gtk_widget_show_all(d);
     bool ok = false;
     while (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_OK) {
@@ -685,6 +689,7 @@ bool hostDialog(GtkWindow* parent, const Config& cfg, Host& h) {
         if (h.name.empty()) h.name = a;
         h.group = entryText(groupEntry);
         h.interval = spinValue(every);
+        h.tcpPort = spinValue(port);
         h.pinned = checked(pinned);
         h.enabled = checked(on);
         ok = true;
@@ -748,7 +753,7 @@ std::vector<FoundHost> scanDialog(GtkWindow* parent, const App& app) {
         if (on) u.skipped.insert(ip); else u.skipped.erase(ip);
         u.update();
     }), &s);
-    const std::pair<const char*, int> cols[] = {{"Address", 130}, {"Name", 190}, {"Status", 110}};
+    const std::pair<const char*, int> cols[] = {{"Address", 130}, {"Name", 190}, {"Status", 160}};
     for (int i = 0; i < 3; ++i) {
         GtkCellRenderer* text = gtk_cell_renderer_text_new();
         g_object_set(text, "ellipsize", PANGO_ELLIPSIZE_END, nullptr);
@@ -884,14 +889,16 @@ void settingsDialog(GtkWindow* parent, App& app, std::function<void()> applied) 
     gtk_box_pack_start(GTK_BOX(fontRow), s.font, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(fontRow), fontReset, FALSE, FALSE, 0);
     addRow(g, 3, "Host list _font", fontRow);
-    gtk_grid_attach(GTK_GRID(g), s.top, 0, 4, 3, 1);
+    s.arp = check("If a ping fails, try _ARP (finds hosts on this network that ignore pings)", s.edit.arpCheck);
+    gtk_grid_attach(GTK_GRID(g), s.arp, 0, 4, 3, 1);
+    gtk_grid_attach(GTK_GRID(g), s.top, 0, 5, 3, 1);
     GtkWidget* path = gtk_label_new(("Settings file: " + app.file().u8string()).c_str());
     gtk_label_set_xalign(GTK_LABEL(path), 0);
     gtk_label_set_selectable(GTK_LABEL(path), TRUE);
     gtk_label_set_line_wrap(GTK_LABEL(path), TRUE);
     gtk_label_set_line_wrap_mode(GTK_LABEL(path), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_max_width_chars(GTK_LABEL(path), 70);
-    gtk_grid_attach(GTK_GRID(g), path, 0, 5, 3, 1);
+    gtk_grid_attach(GTK_GRID(g), path, 0, 6, 3, 1);
     gtk_notebook_append_page(GTK_NOTEBOOK(book), genBox, gtk_label_new("General"));
 
     s.fill({}, "");

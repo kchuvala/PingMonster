@@ -19,7 +19,7 @@ else
   WINDRES ?= x86_64-w64-mingw32-windres
 endif
 
-CORE := core/ini.cpp core/config.cpp core/monitor.cpp core/scan.cpp core/app.cpp
+CORE := core/ini.cpp core/config.cpp core/probe.cpp core/monitor.cpp core/scan.cpp core/app.cpp
 L := build/linux
 W := build/windows
 LCORE := $(patsubst %.cpp,$(L)/%.o,$(CORE) core/ping_linux.cpp)

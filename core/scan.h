@@ -30,7 +30,8 @@ std::string ipText(uint32_t ip);
 struct FoundHost {
     uint32_t ip = 0;                       ///< Address in host byte order.
     std::string name;                      ///< Name from reverse DNS; empty if it has none.
-    double ms = -1;                        ///< Round-trip time in milliseconds.
+    double ms = -1;                        ///< Round-trip time in milliseconds, or -1 if it did not answer pings.
+    std::string via;                       ///< What it answered instead of a ping, such as "ARP"; else empty.
 };
 
 /** @brief State of a scan. */
@@ -47,10 +48,11 @@ class Scanner {
 public:
     /** @brief Finds the name of an address; returns an empty string if it has none. */
     using NameFn = std::function<std::string(const std::string&)>;
-    explicit Scanner(Monitor::PingFn ping = pingAddress, NameFn name = reverseName);
+    explicit Scanner(Monitor::PingFn ping = pingAddress, NameFn name = reverseName,
+                     Monitor::ConfirmFn confirm = confirmOnline);
     ~Scanner();
 
-    void start(const Subnet& net);
+    void start(const Subnet& net, bool arp);
     void stop();
     ScanProgress progress() const;
 
@@ -59,9 +61,11 @@ private:
     static void worker(std::shared_ptr<Shared> s);
     Monitor::PingFn ping_;                 ///< Performs one ping.
     NameFn name_;                          ///< Performs one name lookup.
+    Monitor::ConfirmFn confirm_;           ///< Checks an address that did not answer pings.
     std::shared_ptr<Shared> s_;            ///< State of the current scan; nullptr before the first.
 };
 
+std::string scanNote(const FoundHost& f, bool isNew);
 std::string scanSummary(const ScanProgress& p, size_t fresh, bool stopped);
 int addScanned(Config& cfg, const std::vector<FoundHost>& hosts);
 

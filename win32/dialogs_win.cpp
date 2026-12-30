@@ -223,6 +223,7 @@ INT_PTR CALLBACK hostProc(HWND d, UINT m, WPARAM w, LPARAM l) {
             SendDlgItemMessageW(d, IDC_GROUP, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(g.name).c_str()));
         setText(d, IDC_GROUP, x->h.group);
         setSpin(d, IDC_EVERYUD, kMinInterval, kMaxInterval, x->h.interval);
+        SetDlgItemInt(d, IDC_TCPPORT, UINT(x->h.tcpPort), FALSE);
         CheckDlgButton(d, IDC_PINNED, x->h.pinned);
         CheckDlgButton(d, IDC_ENABLED, x->h.enabled);
         return TRUE;
@@ -237,13 +238,15 @@ INT_PTR CALLBACK hostProc(HWND d, UINT m, WPARAM w, LPARAM l) {
         SetFocus(GetDlgItem(d, IDC_ADDRESS));
         return TRUE;
     }
-    int every;
+    int every, port = 0;
     if (!getNumber(d, IDC_EVERY, kMinInterval, kMaxInterval, "The interval", every)) return TRUE;
+    if (!itemText(d, IDC_TCPPORT).empty() && !getNumber(d, IDC_TCPPORT, 0, 65535, "The TCP port", port)) return TRUE;
     h.address = a;
     h.name = itemText(d, IDC_NAME);
     if (h.name.empty()) h.name = a;
     h.group = itemText(d, IDC_GROUP);
     h.interval = every;
+    h.tcpPort = port;
     h.pinned = IsDlgButtonChecked(d, IDC_PINNED);
     h.enabled = IsDlgButtonChecked(d, IDC_ENABLED);
     EndDialog(d, 1);
@@ -637,7 +640,7 @@ void updateScan(ScanUi& s, HWND d) {
         int row = 0;
         for (auto& f : p.found) {
             const bool isNew = size_t(row) < news;
-            listRow(list, row, LPARAM(f.ip), {ipText(f.ip), f.name, isNew ? "New" : "Already in list"});
+            listRow(list, row, LPARAM(f.ip), {ipText(f.ip), f.name, scanNote(f, isNew)});
             if (isNew) { ListView_SetCheckState(list, row, !s.skipped.count(f.ip)); }
             else ListView_SetItemState(list, row, INDEXTOSTATEIMAGEMASK(0), LVIS_STATEIMAGEMASK);     // no check box
             ++row;
@@ -675,7 +678,7 @@ INT_PTR CALLBACK scanProc(HWND d, UINT m, WPARAM w, LPARAM l) {
         SendDlgItemMessageW(d, IDC_SUBNET, CB_SETCUEBANNER, 0, reinterpret_cast<LPARAM>(L"192.168.1.0/24"));
         SendDlgItemMessageW(d, IDC_SUBNET, CB_SETCURSEL, 0, 0);
         ListView_SetExtendedListViewStyleEx(GetDlgItem(d, IDC_LIST), LVS_EX_CHECKBOXES, LVS_EX_CHECKBOXES);
-        listColumns(d, {{L"Address", 32}, {L"Name", 43}, {L"Status", 25}});
+        listColumns(d, {{L"Address", 30}, {L"Name", 38}, {L"Status", 32}});
         setText(d, IDC_NOTE, std::string("Checked hosts are added to the group \"") + kScannedGroup + "\".");
         updateScan(*s, d);
         return TRUE;
@@ -697,7 +700,7 @@ INT_PTR CALLBACK scanProc(HWND d, UINT m, WPARAM w, LPARAM l) {
             ListView_DeleteAllItems(GetDlgItem(d, IDC_LIST));
             s->started = true;
             s->stopped = false;
-            s->scanner.start(net);
+            s->scanner.start(net, s->app.cfg.arpCheck);
             SetTimer(d, 1, 200, nullptr);
         }
         updateScan(*s, d);
@@ -815,6 +818,7 @@ INT_PTR CALLBACK generalProc(HWND d, UINT m, WPARAM w, LPARAM l) {
         UDACCEL a{0, 100};
         SendDlgItemMessageW(d, IDC_TIMEOUTUD, UDM_SETACCEL, 1, reinterpret_cast<LPARAM>(&a));
         CheckDlgButton(d, IDC_TOP, s->edit.alwaysOnTop);
+        CheckDlgButton(d, IDC_ARP, s->edit.arpCheck);
         SetDlgItemTextW(d, IDC_PATH, s->app.file().c_str());
         showFont(d, s->edit);
         attach(d, l);                      // last, so filling the fields does not count as a change
@@ -845,7 +849,7 @@ INT_PTR CALLBACK generalProc(HWND d, UINT m, WPARAM w, LPARAM l) {
             showFont(d, s->edit);
             PropSheet_Changed(GetParent(d), d);
         }
-        if (s && (HIWORD(w) == EN_CHANGE || LOWORD(w) == IDC_TOP)) PropSheet_Changed(GetParent(d), d);
+        if (s && (HIWORD(w) == EN_CHANGE || LOWORD(w) == IDC_TOP || LOWORD(w) == IDC_ARP)) PropSheet_Changed(GetParent(d), d);
         return TRUE;
     case WM_NOTIFY: {
         const UINT code = reinterpret_cast<NMHDR*>(l)->code;
@@ -855,6 +859,7 @@ INT_PTR CALLBACK generalProc(HWND d, UINT m, WPARAM w, LPARAM l) {
                         getNumber(d, IDC_TIMEOUT, kMinTimeout, kMaxTimeout, "The reply time", c.timeoutMs) &&
                         getNumber(d, IDC_MISSES, kMinMisses, kMaxMisses, "The number of failed pings", c.misses);
         c.alwaysOnTop = IsDlgButtonChecked(d, IDC_TOP);
+        c.arpCheck = IsDlgButtonChecked(d, IDC_ARP);
         if (code == PSN_KILLACTIVE) SetWindowLongPtrW(d, DWLP_MSGRESULT, ok ? FALSE : TRUE);
         else if (!ok) SetWindowLongPtrW(d, DWLP_MSGRESULT, PSNRET_INVALID);
         else commit(*s, d);

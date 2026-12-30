@@ -262,9 +262,10 @@ static void scanning() {
         const bool sleepy = a == "10.0.0.200" && c == 2;           // answers the second ping only
         r.state = a == "10.0.0.9" || a == "10.0.0.20" || a == "10.0.0.254" || sleepy ? State::Online : State::Offline;
         r.ms = 2; return r;
-    }, [](const std::string& a) { return a == "10.0.0.20" ? std::string("printer.lan") : std::string(); });
+    }, [](const std::string& a) { return a == "10.0.0.20" ? std::string("printer.lan") : std::string(); },
+       [](const std::string&, int, bool, int) { return std::string(); });
     CHECK(!sc.progress().running);
-    parseSubnet("10.0.0.0/24", n); sc.start(n);
+    parseSubnet("10.0.0.0/24", n); sc.start(n, true);
     for (int i = 0; i < 200 && sc.progress().running; ++i) nap(10);
     ScanProgress p = sc.progress();
     CHECK(!p.running && p.done == 254 && p.total == 254 && p.found.size() == 4 && p.error.empty());
@@ -280,14 +281,53 @@ static void scanning() {
     {
         Scanner slow([](const std::string&, int) { nap(400); PingResult r; r.state = State::Error; r.detail = "no permission"; return r; },
                      [](const std::string&) { return std::string(); });
-        parseSubnet("10.0.0.0/16", n); slow.start(n); nap(1000);
+        parseSubnet("10.0.0.0/16", n); slow.start(n, true); nap(1000);
         CHECK(slow.progress().running && slow.progress().error == "no permission");
         slow.stop(); CHECK(!slow.progress().running);
-        slow.start(n); CHECK(slow.progress().done == 0 && slow.progress().running);       // scan again
+        slow.start(n, true); CHECK(slow.progress().done == 0 && slow.progress().running);       // scan again
     }
     CHECK(std::chrono::steady_clock::now() - started < std::chrono::milliseconds(1300));
     nap(900);
     for (auto& s : localSubnets()) { std::printf("local subnet %s\n", s.c_str()); CHECK(parseSubnet(s, n).empty()); }
+}
+
+/**
+ * @brief Tests hosts that ignore pings: the fallback in the monitor and the scan, and real TCP checks.
+ */
+static void noPing() {
+    std::atomic<bool> answers{true};
+    auto silent = [](const std::string& a, int) { PingResult r; r.state = State::Offline; r.ip = a; return r; };
+    {
+        Monitor mon(silent, [&](const std::string& ip, int, bool arp, int port) {
+            if (!answers) return std::string();
+            return arp && ip == "10.0.0.1" ? std::string("ARP") : port ? "TCP " + std::to_string(port) : std::string();
+        });
+        Config c; Host h; h.interval = 300; h.address = "10.0.0.1"; const int a = c.addHost(h);
+        h.address = "10.0.0.2"; h.tcpPort = 443; const int t = c.addHost(h);
+        h.address = "10.0.0.3"; h.tcpPort = 0; const int off = c.addHost(h);
+        mon.update(c, false); nap(1500);
+        auto s = mon.snapshot();
+        CHECK(s[a].state == State::OnlineNoPing && s[a].via == "ARP" && s[a].lastSeen && s[a].ms < 0);
+        CHECK(s[t].state == State::OnlineNoPing && s[t].via == "TCP 443" && s[off].state == State::Offline && !s[off].lastSeen);
+        answers = false; mon.pingNow(); nap(1500);
+        CHECK(mon.snapshot()[a].state == State::Offline && mon.snapshot()[a].via.empty());
+        answers = true; c.arpCheck = false; mon.update(c, false); mon.pingNow(); nap(300);
+        CHECK(mon.snapshot()[a].state == State::Offline && mon.snapshot()[t].state == State::OnlineNoPing);
+        std::vector<std::string> w; Config d = Config::parse(c.str(), w);
+        CHECK(w.empty() && !d.arpCheck && d.hosts[1].tcpPort == 443);
+    }
+    for (bool arp : {true, false}) {
+        Scanner sc(silent, [](const std::string&) { return std::string(); },
+                   [](const std::string& ip, int, bool, int) { return ip == "10.0.0.7" ? std::string("ARP") : std::string(); });
+        Subnet n; parseSubnet("10.0.0.0/28", n); sc.start(n, arp);
+        for (int i = 0; i < 200 && sc.progress().running; ++i) nap(10);
+        const ScanProgress p = sc.progress();
+        CHECK(p.done == 14 && p.found.size() == (arp ? 1u : 0u));
+        if (arp) CHECK(p.found[0].via == "ARP" && scanNote(p.found[0], true) == "New, no ping");
+    }
+    pingInit();
+    CHECK(answersTcp("127.0.0.1", 1, 1000));                   // refused, which counts
+    CHECK(!answersArp("127.0.0.1") && !answersArp("203.0.113.9"));
 }
 
 /**
@@ -309,7 +349,7 @@ static void realPing() {
  * @return 0 if every check passed, otherwise 1.
  */
 int main() {
-    addresses(); ini(); editing(); tiles(); files(); otherFiles(); monitor(); slowPingEdits(); scanning(); realPing();
+    addresses(); ini(); editing(); tiles(); files(); otherFiles(); monitor(); slowPingEdits(); scanning(); noPing(); realPing();
     std::printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

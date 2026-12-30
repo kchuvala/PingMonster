@@ -53,4 +53,29 @@ std::string reverseName(const std::string& ip);
  */
 std::vector<std::string> localSubnets();
 
+/**
+ * @brief Tests whether a host on the local network answers ARP. Blocks; safe to call from several threads.
+ *
+ * Hosts must answer ARP to communicate at all, so firewalls rarely block it. It only reaches hosts on the
+ * same subnet. Some routers answer for other addresses too (proxy ARP), which looks like a host.
+ *
+ * @param[in] ip Dotted IPv4 address.
+ * @return True if the host answered; false if it did not or is not on a local subnet.
+ */
+bool answersArp(const std::string& ip);
+
+/**
+ * @brief Tests whether a host answers on a TCP port. Blocks; safe to call from several threads.
+ *
+ * No data is sent. A refused connection also counts, because something had to refuse it.
+ *
+ * @param[in] ip Dotted IPv4 address.
+ * @param[in] port Port number.
+ * @param[in] timeoutMs Longest time to wait, in milliseconds.
+ * @return True if the connection was accepted or refused.
+ */
+bool answersTcp(const std::string& ip, int port, int timeoutMs);
+
+std::string confirmOnline(const std::string& ip, int timeoutMs, bool arp, int tcpPort);
+
 } // namespace pm

@@ -22,6 +22,7 @@ struct StateInfo {
 /** @brief Properties of each state, indexed by State. */
 const StateInfo kStates[kStateCount] = {
     {"Online",         "online",      "Replied to the last ping",                  {0x2E, 0x8B, 0x57}},
+    {"Online (no ping)", "online_no_ping", "Ignores pings, but answered ARP or TCP", {0x8B, 0xC3, 0x4A}},
     {"Offline",        "offline",     "No reply before the timeout",               {0xC6, 0x28, 0x28}},
     {"Unreachable",    "unreachable", "The network reported no route to the host", {0xE6, 0x7E, 0x22}},
     {"Name not found", "unresolved",  "The hostname has no IPv4 address",          {0x8E, 0x44, 0xAD}},
@@ -260,6 +261,7 @@ Config Config::parse(const std::string& text, std::vector<std::string>& warnings
             r.get("default_interval", c.defaultInterval, kMinInterval, kMaxInterval);
             r.get("timeout_ms", c.timeoutMs, kMinTimeout, kMaxTimeout);
             r.get("misses_before_offline", c.misses, kMinMisses, kMaxMisses);
+            r.get("arp_check", c.arpCheck);
             r.get("always_on_top", c.alwaysOnTop);
             r.get("ungrouped_collapsed", c.ungroupedCollapsed);
             r.get("list_font", c.listFont);
@@ -304,6 +306,7 @@ Config Config::parse(const std::string& text, std::vector<std::string>& warnings
             r.get("address", h.address);
             r.get("group", h.group);
             r.get("interval", h.interval, kMinInterval, kMaxInterval);
+            r.get("tcp_port", h.tcpPort, 0, 65535);
             r.get("enabled", h.enabled);
             r.get("always_visible", h.pinned);
             std::string why = checkAddress(h.address);
@@ -340,6 +343,7 @@ std::string Config::str(const char* eol) const {
     g.set("default_interval", std::to_string(defaultInterval));
     g.set("timeout_ms", std::to_string(timeoutMs));
     g.set("misses_before_offline", std::to_string(misses));
+    g.set("arp_check", yn(arpCheck));
     g.set("always_on_top", yn(alwaysOnTop));
     g.set("ungrouped_collapsed", yn(ungroupedCollapsed));
     g.set("list_font", listFont);
@@ -378,6 +382,7 @@ std::string Config::str(const char* eol) const {
         s.set("address", h.address);
         s.set("group", h.group);
         s.set("interval", std::to_string(h.interval));
+        s.set("tcp_port", std::to_string(h.tcpPort));
         s.set("enabled", yn(h.enabled));
         s.set("always_visible", yn(h.pinned));
         d.sections.push_back(s);

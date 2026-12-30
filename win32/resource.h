@@ -76,3 +76,6 @@
 #define IDM_FONTSIZE 342  ///< View menu: system font size.
 #define IDM_EXPAND   343  ///< View and context menus: expand all groups.
 #define IDM_COLLAPSE 344  ///< View and context menus: collapse all groups.
+
+#define IDC_TCPPORT  290  ///< TCP port field.
+#define IDC_ARP      291  ///< "Try ARP" check box.

@@ -7,6 +7,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#include <netioapi.h>
 #include <icmpapi.h>
 #include "ping.h"
 #include <cstdint>
@@ -136,6 +137,58 @@ std::vector<std::string> localSubnets() {
     }
     out.insert(out.end(), others.begin(), others.end());
     return out;
+}
+
+/**
+ * Windows: uses ResolveIpNetEntry2(), which discards the remembered answer and asks again. If that is not
+ * possible, uses SendARP(), which may return a remembered answer. The result is described in ping.h.
+ */
+bool answersArp(const std::string& ip) {
+    in_addr a{};
+    MIB_IPFORWARDROW route{};
+    if (inet_pton(AF_INET, ip.c_str(), &a) != 1 || GetBestRoute(a.s_addr, 0, &route) != NO_ERROR) return false;
+    if (route.dwForwardType != MIB_IPROUTE_TYPE_DIRECT || (ntohl(a.s_addr) >> 24) == 127) return false;    // behind a router
+    MIB_IPNET_ROW2 row{};
+    row.Address.Ipv4.sin_family = AF_INET;
+    row.Address.Ipv4.sin_addr = a;
+    row.InterfaceIndex = route.dwForwardIfIndex;
+    // Wine has only a placeholder for this function, and calling it would end the program.
+    static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version") != nullptr;
+    if (!wine) {
+        const auto err = ResolveIpNetEntry2(&row, nullptr);
+        if (err == NO_ERROR) return row.PhysicalAddressLength > 0;
+        if (err == ERROR_BAD_NET_NAME) return false;           // nobody answered
+    }
+    ULONG mac[2] = {}, len = 6;
+    return SendARP(a.s_addr, 0, mac, &len) == NO_ERROR && len > 0;
+}
+
+/**
+ * Windows: uses a non-blocking connect(). Parameters and result are described in ping.h.
+ */
+bool answersTcp(const std::string& ip, int port, int timeoutMs) {
+    sockaddr_in dst{};
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(u_short(port));
+    if (inet_pton(AF_INET, ip.c_str(), &dst.sin_addr) != 1) return false;
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) return false;
+    u_long on = 1;
+    ioctlsocket(s, FIONBIO, &on);
+    int err = connect(s, reinterpret_cast<sockaddr*>(&dst), sizeof dst) ? WSAGetLastError() : 0;
+    if (err == WSAEWOULDBLOCK) {
+        fd_set done, failed;                   // a refused connection is reported as an exception
+        FD_ZERO(&done);
+        FD_ZERO(&failed);
+        FD_SET(s, &done);
+        FD_SET(s, &failed);
+        timeval t{timeoutMs / 1000, timeoutMs % 1000 * 1000};
+        int len = sizeof err;
+        if (select(0, nullptr, &done, &failed, &t) <= 0 || getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err), &len))
+            err = WSAETIMEDOUT;
+    }
+    closesocket(s);
+    return err == 0 || err == WSAECONNREFUSED;
 }
 
 } // namespace pm

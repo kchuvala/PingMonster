@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PingMonster
+Comment=Watch which hosts on your network are online
+Exec=pingmonster
+Icon=pingmonster
+Terminal=false
+Categories=Network;Monitor;

@@ -1,2 +1,114 @@
+![PingMonster](res/pingmonster-logo.png)
+
 # PingMonster
-Based on NASA's PingMaster, but this one compiles for Windows and Linux targets, and adds some capabilities that PingMaster lacks
+
+Watches a list of hosts by pinging each one on its own schedule. Windows (Win32) and Linux (GTK 3), sharing one C++17 core.
+
+## Build
+
+| Where | Install | Command | Result |
+|---|---|---|---|
+| Windows, MSYS2 UCRT64 or MINGW64 shell | `pacman -S make $MINGW_PACKAGE_PREFIX-gcc` | `make` | `build/windows/PingMonster.exe` |
+| Debian / Ubuntu | `sudo apt install build-essential pkg-config libgtk-3-dev` | `make` | `build/linux/pingmonster` |
+| Fedora | `sudo dnf install gcc-c++ make pkgconf gtk3-devel` | `make` | `build/linux/pingmonster` |
+| Linux, building for Windows | `sudo apt install g++-mingw-w64-x86-64` | `make windows` | `build/windows/PingMonster.exe` |
+
+In WSL2, follow the Debian / Ubuntu row. Showing the window needs WSLg, which is part of current WSL versions (`wsl --update` in Windows installs it).
+
+The Windows program is one file with no DLLs to ship. On Linux, `sudo make install` adds it to the applications menu. `make test` runs the core tests; some of them need a working network.
+
+## Debian / Ubuntu package
+
+```sh
+sudo apt install ./pingmonster_1.2.0_amd64.deb    # install, with anything it needs
+sudo apt remove pingmonster                       # uninstall; your settings are kept
+```
+
+`make deb` rebuilds the package into `build/` for the system it runs on (needs `dpkg-dev`).
+
+## Use
+
+- **Add host** takes a hostname or IPv4 address, a group and an interval in seconds.
+- **Always show** keeps a host in the colored tiles at the top. The rest are in the scrolling list below. When space is short the tiles shrink and the list gets smaller, but the tiles stay.
+- Right-click a host or tile to ping it now, pause it, edit it or remove it. Right-click a group heading to pause the whole group.
+- **Pause all** lasts until you resume or restart. Pausing a host or group is saved.
+- **Settings** manages hosts, groups, colors and timing. In the Hosts tab you can select several hosts and pause or pin them together.
+- **Tools > Scan subnet** (Ctrl+N) pings every address of a subnet and lists the hosts that answer. See below.
+- **File > Open** switches to another settings file, and **Save As** saves the current settings under a new name and carries on with that file. Changes made in the program are saved right away, so **Save** is only needed to store the window size and folded groups before you exit.
+- F5 pings everything now. Ctrl+comma opens Settings.
+
+## Scanning a subnet
+
+Enter a subnet such as `192.168.1.0/24` (or `192.168.1.0/255.255.255.0`), or pick one of the networks this computer is on. Hosts that answer appear as they are found. New ones are checked; **Add selected** puts them in a group named "Scanned", which is created if needed. Hosts that are already in your list are shown but not added again. From there you can rename them or move them to other groups.
+
+- The largest subnet is a /16. A /24 takes about ten seconds and a /16 up to about 40 minutes; you can stop at any time and keep what was found.
+- Each address gets two pings of up to one second. Devices that ignore pings or are asleep are not found.
+- Names come from your router's or network's DNS. Hosts without one are named after their address.
+- In WSL2 the suggested subnet is usually WSL's own virtual network. Type your home or office subnet instead.
+- Scan only networks you are allowed to scan.
+
+## States
+
+| State | Meaning |
+|---|---|
+| Online | Replied to the last ping |
+| Offline | No reply before the timeout |
+| Unreachable | A router or this computer reported no route to the host |
+| Name not found | The hostname has no IPv4 address |
+| Error | The ping could not be sent |
+| Waiting | Not checked yet |
+| Paused | The host, its group, or everything is paused |
+
+By default a host changes state after two failed pings in a row, with the second sent one second after the first, so one lost packet does not raise a false alarm. Set this to 1 in Settings to react to every miss.
+
+A switched-off device on your own network normally shows as Offline. The "unreachable" report for it takes about three seconds, which is longer than the default two-second timeout. Raise the timeout to 4000 ms to see Unreachable instead. Some devices, including many Windows PCs, ignore pings and always look offline.
+
+## Settings file
+
+Everything is in one text file, `PingMonster.ini`. The first of these that applies is used:
+
+1. The file named on the command line: `pingmonster lab.ini` or `PingMonster.exe lab.ini`. It is created if it does not exist. `--config lab.ini` also works
+2. `PingMonster.ini` in the same folder as the program, if it exists (portable use)
+3. Windows: `%APPDATA%\PingMonster\PingMonster.ini`. Linux: `~/.config/pingmonster/PingMonster.ini`
+
+Without a file on the command line, PingMonster always starts with the default file, not the last one you opened. It refuses to open a file that is not a PingMonster settings file, so it cannot overwrite one by mistake.
+
+You can edit it while PingMonster is running; changes load within a few seconds. Comments and unknown keys are kept. If a value is invalid, PingMonster says so, uses the default and saves a copy of your original as `PingMonster.ini.bak`.
+
+```ini
+[General]
+default_interval = 30
+timeout_ms = 2000
+misses_before_offline = 2
+always_on_top = no
+
+[Colors]
+online = #2E8B57
+offline = #C62828
+
+[Group 1]
+name = TV Boxes
+enabled = yes
+
+[Host 1]
+name = Living Room TV
+address = 192.168.1.20
+group = TV Boxes
+interval = 15
+enabled = yes
+always_visible = yes
+```
+
+Numbers in `[Host N]` and `[Group N]` are reassigned on save, so you can add a section with any number. A host that names a new group creates it.
+
+## Linux: "This account may not send pings"
+
+Most distributions let every user send pings. PingMonster also falls back to the system `ping` command. If both fail, run `sudo setcap cap_net_raw+ep /usr/local/bin/pingmonster`, or use `/usr/bin/pingmonster` if you installed the .deb.
+
+## Source
+
+- `core/`: settings, scheduling and ping, with no UI code
+- `win32/`, `gtk/`: the two front ends
+- `tests/`: core tests
+- `Doxyfile`: settings for the code reference. `make docs` (needs `doxygen`) writes it to `build/docs/html/index.html` and reports anything left undocumented.
+- `res/`: icons and logo. `pingmonster.svg` is the icon, `pingmonster-small.svg` the simpler drawing used up to 32 pixels, and `pingmonster-logo.svg` and `pingmonster-logo-dark.svg` the logo for light and dark backgrounds.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/pingmonster">
+    <file>icons/pingmonster-16.png</file>
+    <file>icons/pingmonster-32.png</file>
+    <file>icons/pingmonster-48.png</file>
+    <file>icons/pingmonster-128.png</file>
+  </gresource>
+</gresources>

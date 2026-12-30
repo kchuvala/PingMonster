@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>PingMonster</title>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#24587A"/><stop offset="1" stop-color="#143247"/></linearGradient></defs>
+  <rect x="4" y="4" width="248" height="248" rx="54" fill="url(#bg)"/>
+  <g transform="translate(14.5 15) scale(.89)">
+  <!-- Ethernet cable tail, ending in a plug -->
+  <path d="M176 208 C214 222 236 200 226 172 C221 157 218 150 219 140" fill="none" stroke="#0E2433" stroke-width="22" stroke-linecap="round"/>
+  <path d="M176 208 C214 222 236 200 226 172 C221 157 218 150 219 140" fill="none" stroke="#4FC3F7" stroke-width="12" stroke-linecap="round"/>
+  <g stroke="#0E2433" stroke-width="5" stroke-linejoin="round">
+    <path d="M205 142 V112 H211 V104 H227 V112 H233 V142 Z" fill="#FFFFFF"/>
+    <path d="M212 118 V128 M219 118 V128 M226 118 V128" stroke="#FFC94A" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <!-- Antenna horns -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M84 70 C74 58 68 48 66 36 M164 70 C174 58 180 48 182 36" stroke="#0E2433" stroke-width="20"/>
+    <path d="M84 70 C74 58 68 48 66 36 M164 70 C174 58 180 48 182 36" stroke="#A9E5B8" stroke-width="10"/>
+  </g>
+  <circle cx="65" cy="33" r="11" fill="#FFC94A" stroke="#0E2433" stroke-width="5"/>
+  <circle cx="183" cy="33" r="11" fill="#FFC94A" stroke="#0E2433" stroke-width="5"/>
+  <!-- Wireless signal between the horns -->
+  <g fill="none" stroke="#4FC3F7" stroke-width="8" stroke-linecap="round">
+    <path d="M112 41 Q124 32 136 41"/><path d="M99 26 Q124 6 149 26"/>
+  </g>
+  <!-- Feet -->
+  <g fill="#1F8A5B" stroke="#0E2433" stroke-width="6" stroke-linejoin="round">
+    <path d="M58 238 C54 214 70 204 88 206 L112 238 Z"/><path d="M190 238 C194 214 178 204 160 206 L136 238 Z"/>
+  </g>
+  <path d="M72 238 v-9 M88 238 v-9 M160 238 v-9 M176 238 v-9" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+  <!-- Body and head -->
+  <path d="M124 54 C164 54 192 74 195 104 C197 118 194 126 190 134 C202 168 200 224 124 224 C48 224 46 168 58 134 C54 126 51 118 53 104 C56 74 84 54 124 54 Z" fill="#35B57A" stroke="#0E2433" stroke-width="7"/>
+  <path d="M66 100 C70 80 92 66 118 65" fill="none" stroke="#A9E5B8" stroke-width="7" stroke-linecap="round"/>
+  <!-- Eyes under a heavy brow -->
+  <circle cx="97" cy="98" r="17" fill="#FFFFFF"/><circle cx="151" cy="98" r="17" fill="#FFFFFF"/>
+  <circle cx="101" cy="101" r="8" fill="#0E2433"/><circle cx="147" cy="101" r="8" fill="#0E2433"/>
+  <circle cx="104" cy="98" r="2.6" fill="#FFFFFF"/><circle cx="150" cy="98" r="2.6" fill="#FFFFFF"/>
+  <path d="M74 80 L116 95 L114 80 L82 70 Z M174 80 L132 95 L134 80 L166 70 Z" fill="#1F8A5B" stroke="#0E2433" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Grin -->
+  <path d="M74 121 Q124 137 174 121 Q168 149 124 149 Q80 149 74 121 Z" fill="#0E2433" stroke="#0E2433" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M84 126 L90 137 L98 129 Z M107 131 L114 142 L121 132 Z M127 132 L134 142 L141 131 Z M150 129 L158 137 L164 126 Z" fill="#FFFFFF"/>
+  <!-- Monitor with a ping pulse -->
+  <rect x="72" y="156" width="104" height="62" rx="9" fill="#E8EEF2" stroke="#0E2433" stroke-width="6"/>
+  <rect x="81" y="165" width="86" height="44" rx="4" fill="#0B1E2B"/>
+  <path d="M86 189 H104 L111 176 L122 201 L131 183 L135 189 H161" fill="none" stroke="#5DF2A0" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- Claws gripping the monitor -->
+  <g stroke="#0E2433" stroke-width="5" stroke-linejoin="round">
+    <path d="M52 176 C50 164 62 158 74 164 C86 168 88 176 84 184 C80 196 58 196 52 176 Z" fill="#1F8A5B"/>
+    <path d="M196 176 C198 164 186 158 174 164 C162 168 160 176 164 184 C168 196 190 196 196 176 Z" fill="#1F8A5B"/>
+  </g>
+  <path d="M77 169 l9 1 M79 177 l9 0 M77 185 l8 -1 M171 169 l-9 1 M169 177 l-9 0 M171 185 l-8 -1" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

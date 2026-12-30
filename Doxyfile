@@ -1,0 +1,54 @@
+# Doxygen settings for PingMonster. Run "make docs", then open build/docs/html/index.html.
+# Settings that are not listed keep Doxygen's defaults.
+
+# Project
+PROJECT_NAME           = PingMonster
+PROJECT_NUMBER         = 1.2.0
+PROJECT_BRIEF          = "Monitors which hosts on your network are online"
+PROJECT_LOGO           = res/icons/pingmonster-64.png
+OUTPUT_DIRECTORY       = build/docs
+FULL_PATH_NAMES        = YES
+STRIP_FROM_PATH        = .
+TAB_SIZE               = 4
+
+# Input
+INPUT                  = README.md core gtk win32 tests
+FILE_PATTERNS          = *.h *.cpp *.md
+IMAGE_PATH             = .
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = README.md
+MARKDOWN_ID_STYLE      = GITHUB
+
+# What to document. Internal functions are included; most of the program is internal.
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = YES
+EXTRACT_STATIC         = YES
+EXTRACT_LOCAL_CLASSES  = YES
+EXTRACT_ANON_NSPACES   = YES
+SORT_MEMBER_DOCS       = NO
+BUILTIN_STL_SUPPORT    = YES
+
+# Report anything that is missing or incomplete
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = YES
+
+# Preprocessor
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = CALLBACK= WINAPI=
+
+# Output: HTML only. Set GENERATE_LATEX to YES for a PDF manual.
+GENERATE_HTML          = YES
+GENERATE_TREEVIEW      = YES
+SOURCE_BROWSER         = YES
+GENERATE_LATEX         = NO
+
+# Set to YES for include and call graphs; this needs Graphviz.
+HAVE_DOT               = NO
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES

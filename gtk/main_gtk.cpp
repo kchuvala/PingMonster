@@ -42,6 +42,10 @@ struct Ui {
     bool busy = false;                     ///< True while a dialog is open.
     bool filling = false;                  ///< True while the program itself changes the list.
     int tileMin = -1;                      ///< Smallest height that shows every tile.
+    GtkCssProvider* fontCss = nullptr;     ///< Style that sets the font of the list.
+    double columnZoom = 1;                 ///< Font zoom that the column widths match.
+    double wheel = 0;                      ///< Mouse wheel movement not yet turned into a font step.
+    int saveAt = 0;                        ///< Timer tick at which to save a new font size; 0 for none.
 };
 
 Ui ui;                                     ///< The main window.
@@ -74,11 +78,86 @@ void showWarnings(const std::vector<std::string>& w) {
 }
 
 /**
+ * @brief Gets the scale of the screen.
+ *
+ * @return Scale, where 1 means 96 DPI.
+ */
+double screenScale() {
+    const double dpi = gdk_screen_get_resolution(gdk_screen_get_default());
+    return dpi > 0 ? dpi / 96 : 1;
+}
+
+/**
+ * @brief Gets the size of the host list font relative to the system font.
+ *
+ * @return Zoom factor.
+ */
+double fontZoom() {
+    const int size = ui.app.cfg.listFontSize, system = systemFontSize();
+    return size && system ? double(size) / system : 1;
+}
+
+/**
+ * @brief Applies the host list font to the list and the tiles, and scales the columns to match.
+ */
+void applyFont() {
+    const Config& c = ui.app.cfg;
+    std::string css;
+    if (!c.listFont.empty()) {
+        std::string family;
+        for (char ch : c.listFont) { if (ch == '"' || ch == '\\') family += '\\'; family += ch; }
+        css += "font-family: \"" + family + "\";";
+    }
+    if (c.listFontSize) css += "font-size: " + std::to_string(c.listFontSize) + "pt;";
+    if (c.listFontItalic) css += "font-style: italic;";
+    gtk_css_provider_load_from_data(ui.fontCss, ("treeview {" + css + "}").c_str(), -1, nullptr);
+    const double zoom = fontZoom();
+    if (zoom != ui.columnZoom) {
+        for (int i = 0; i < kColumns; ++i) {
+            GtkTreeViewColumn* col = gtk_tree_view_get_column(GTK_TREE_VIEW(ui.tree), i);
+            const int width = gtk_tree_view_column_get_fixed_width(col);
+            gtk_tree_view_column_set_fixed_width(col, std::max(20, int(width * zoom / ui.columnZoom + 0.5)));
+        }
+        ui.columnZoom = zoom;
+    }
+    gtk_widget_queue_resize(ui.box);
+    gtk_widget_queue_draw(ui.tiles);
+}
+
+/**
+ * @brief Changes the size of the host list font. It is saved about a second after the last change.
+ *
+ * @param[in] steps Points to add, negative for a smaller font, or 0 for the system size.
+ */
+void zoomFont(int steps) {
+    if (ui.busy || !ui.app.cfg.zoomFont(steps, systemFontSize())) return;
+    applyFont();
+    ui.saveAt = ui.ticks + 5;
+}
+
+/**
+ * @brief Changes the font size when the mouse wheel is turned with Ctrl held down ("scroll-event").
+ *
+ * @param[in] e Scroll event.
+ * @return TRUE if the event was used; otherwise the list scrolls as usual.
+ */
+gboolean onScroll(GtkWidget*, GdkEventScroll* e, gpointer) {
+    if (!(e->state & GDK_CONTROL_MASK)) return FALSE;
+    if (e->direction == GDK_SCROLL_UP) ui.wheel += 1;
+    else if (e->direction == GDK_SCROLL_DOWN) ui.wheel -= 1;
+    else if (e->direction == GDK_SCROLL_SMOOTH) ui.wheel -= e->delta_y;
+    const int steps = int(ui.wheel);
+    if (steps) { ui.wheel -= steps; zoomFont(steps); }
+    return TRUE;
+}
+
+/**
  * @brief Applies the "keep on top" setting and the title to the main window.
  */
 void applyWindowOptions() {
     gtk_window_set_keep_above(GTK_WINDOW(ui.win), ui.app.cfg.alwaysOnTop);
     gtk_window_set_title(GTK_WINDOW(ui.win), ui.app.title().c_str());
+    applyFont();
 }
 
 /**
@@ -245,11 +324,23 @@ GtkWidget* addItem(GtkWidget* menu, const char* text, std::function<void()> fn) 
 }
 
 /**
+ * @brief Folds or unfolds every group and saves the change.
+ *
+ * @param[in] collapsed True to fold.
+ */
+void collapseAll(bool collapsed) {
+    Config c = ui.app.cfg;
+    c.collapseAll(collapsed);
+    changed(ui.app.commit(c));
+}
+
+/**
  * @brief Opens the context menu for a host or a group.
  *
  * @param[in] id Host id; ignored for a group.
- * @param[in] group Group name; ignored for a host.
- * @param[in] isGroup True for a group.
+ * @param[in] group Group name; empty for the ungrouped hosts or an empty part of the list. Ignored for a
+ *     host.
+ * @param[in] isGroup True unless the menu is for a host.
  * @param[in] ev Mouse event that opened the menu, or nullptr if it was opened from the keyboard.
  * @param[in] at Widget to open over when @p ev is nullptr.
  */
@@ -258,8 +349,10 @@ void popup(int id, const std::string& group, bool isGroup, GdkEvent* ev, GtkWidg
     gtk_menu_attach_to_widget(GTK_MENU(menu), ui.win, nullptr);
     if (isGroup) {
         const Group* g = ui.app.cfg.findGroup(group);
-        if (!g) { gtk_widget_destroy(menu); return; }
-        addItem(menu, g->enabled ? "Pause group" : "Resume group", [group] { toggleGroup(group); });
+        if (g) {
+            addItem(menu, g->enabled ? "Pause group" : "Resume group", [group] { toggleGroup(group); });
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+        }
     } else {
         const Host* h = ui.app.cfg.findHost(id);
         if (!h) { gtk_widget_destroy(menu); return; }
@@ -269,7 +362,10 @@ void popup(int id, const std::string& group, bool isGroup, GdkEvent* ev, GtkWidg
         gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
         addItem(menu, "Edit\xE2\x80\xA6", [id] { editHost(id); });
         addItem(menu, "Remove\xE2\x80\xA6", [id] { removeHost(id); });
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
     }
+    addItem(menu, "Expand all groups", [] { collapseAll(false); });
+    addItem(menu, "Collapse all groups", [] { collapseAll(true); });
     gtk_widget_show_all(menu);
     g_signal_connect(menu, "selection-done", G_CALLBACK(+[](GtkWidget* m, gpointer) {
         g_idle_add([](gpointer w) -> gboolean { gtk_widget_destroy(GTK_WIDGET(w)); return G_SOURCE_REMOVE; }, m);
@@ -292,7 +388,7 @@ void setRow(GtkTreeIter* it, const Row& r) {
         0, r.cells[0].c_str(), 1, r.cells[1].c_str(), 2, r.cells[2].c_str(),
         3, r.cells[3].c_str(), 4, r.cells[4].c_str(), 5, r.cells[5].c_str(),
         COL_ID, r.hostId, COL_GROUP, r.group.c_str(), COL_ISGROUP, r.isGroup,
-        COL_WEIGHT, r.isGroup ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL,
+        COL_WEIGHT, r.isGroup || ui.app.cfg.listFontBold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL,
         COL_BG, r.isGroup ? nullptr : colorHex(bg).c_str(), COL_FG, r.isGroup ? nullptr : colorHex(textOn(bg)).c_str(), -1);
 }
 
@@ -371,7 +467,7 @@ void onExpanded(GtkTreeIter* it, bool collapsed) {
     if (ui.filling) return;
     char* g = nullptr;
     gtk_tree_model_get(GTK_TREE_MODEL(ui.store), it, COL_GROUP, &g, -1);
-    if (Group* gr = ui.app.cfg.findGroup(g ? g : "")) gr->collapsed = collapsed;   // saved with the next change or on exit
+    ui.app.cfg.setCollapsed(g ? g : "", collapsed);        // saved with the next change or on exit
     g_free(g);
     ui.view = ui.app.view(false);          // keep the shape in step
 }
@@ -388,7 +484,7 @@ constexpr int kMinList = 110;              ///< Height kept for the list before 
  * @return The layout.
  */
 TileLayout currentTiles(int width, int height) {
-    return layoutTiles(int(ui.view.tiles.size()), width, std::max(0, height - kMinList));
+    return layoutTiles(int(ui.view.tiles.size()), width, std::max(0, height - kMinList), screenScale(), fontZoom());
 }
 
 /**
@@ -408,7 +504,7 @@ void placeChildren() {
     if (n) gtk_widget_size_allocate(ui.tiles, &top);
     gtk_widget_size_allocate(ui.stack, &rest);
 
-    const int need = n ? layoutTiles(n, a.width, 0).height : 0;    // smallest height that shows every tile
+    const int need = n ? layoutTiles(n, a.width, 0, screenScale(), fontZoom()).height : 0;    // smallest height that shows every tile
     if (need != ui.tileMin) {
         ui.tileMin = need;
         g_idle_add([](gpointer) -> gboolean {
@@ -422,21 +518,21 @@ void placeChildren() {
  * @brief Draws one line of text, shortened with an ellipsis if needed.
  *
  * @param[in] cr Cairo context to draw on.
- * @param[in] w Widget that supplies the font.
+ * @param[in] w Widget being drawn.
  * @param[in] s Text in UTF-8.
  * @param[in] x Left edge in pixels.
  * @param[in] y Vertical center in pixels.
  * @param[in] width Available width in pixels.
  * @param[in] bold True for bold text.
- * @param[in] scale Font size relative to the widget's font.
+ * @param[in] scale Font size relative to the system font.
  * @param[in] right True to align the text to the right.
  * @param[out] used Receives the text width in pixels; may be nullptr.
  */
 void drawText(cairo_t* cr, GtkWidget* w, const std::string& s, int x, int y, int width, bool bold, double scale, bool right = false, int* used = nullptr) {
     PangoLayout* l = gtk_widget_create_pango_layout(w, s.c_str());
-    PangoFontDescription* f = pango_font_description_copy(pango_context_get_font_description(gtk_widget_get_pango_context(w)));
+    PangoFontDescription* f = listFontOf(ui.app.cfg);
     if (bold) pango_font_description_set_weight(f, PANGO_WEIGHT_BOLD);
-    pango_font_description_set_size(f, int(pango_font_description_get_size(f) * scale));
+    pango_font_description_set_size(f, int(systemFontSize() * scale * PANGO_SCALE));
     pango_layout_set_font_description(l, f);
     pango_layout_set_width(l, std::max(0, width) * PANGO_SCALE);
     pango_layout_set_ellipsize(l, PANGO_ELLIPSIZE_END);
@@ -467,7 +563,8 @@ gboolean onDrawTiles(GtkWidget* w, cairo_t* cr, gpointer) {
         int x, y;
         t.rect(int(i), x, y);
         const Color bg = ui.app.cfg.colors[int(tile.state)], fg = textOn(bg);
-        const double r = 5;
+        const double r = 5 * t.scale, font = t.scale / screenScale();
+        auto sz = [&](double v) { return int(v * t.scale); };
         cairo_new_sub_path(cr);
         cairo_arc(cr, x + t.tileW - r, y + r, r, -G_PI / 2, 0);
         cairo_arc(cr, x + t.tileW - r, y + t.tileH - r, r, 0, G_PI / 2);
@@ -479,11 +576,11 @@ gboolean onDrawTiles(GtkWidget* w, cairo_t* cr, gpointer) {
         cairo_set_source_rgb(cr, fg.r / 255.0, fg.g / 255.0, fg.b / 255.0);
         if (t.compact) {
             int used = 0;
-            drawText(cr, w, tile.status, x + t.tileW / 2, y + t.tileH / 2, t.tileW / 2 - 8, false, 0.9, true, &used);
-            drawText(cr, w, tile.name, x + 8, y + t.tileH / 2, t.tileW - used - 24, true, 1);
+            drawText(cr, w, tile.status, x + t.tileW / 2, y + t.tileH / 2, t.tileW / 2 - sz(8), false, 0.95 * font, true, &used);
+            drawText(cr, w, tile.name, x + sz(8), y + t.tileH / 2, t.tileW - used - sz(24), true, 1.05 * font);
         } else {
-            drawText(cr, w, tile.name, x + 10, y + t.tileH * 3 / 10, t.tileW - 20, true, 1.05);
-            drawText(cr, w, tile.status, x + 10, y + t.tileH * 7 / 10, t.tileW - 20, false, 0.95);
+            drawText(cr, w, tile.name, x + sz(10), y + t.tileH * 3 / 10, t.tileW - sz(20), true, 1.1 * font);
+            drawText(cr, w, tile.status, x + sz(10), y + t.tileH * 7 / 10, t.tileW - sz(20), false, font);
         }
     }
     return FALSE;
@@ -532,7 +629,13 @@ void refresh(bool force) {
  * @return G_SOURCE_CONTINUE, to keep the timer running.
  */
 gboolean onTick(gpointer) {
-    if (!ui.busy && ++ui.ticks % 5 == 0) {
+    ++ui.ticks;
+    if (!ui.busy && ui.saveAt && ui.ticks >= ui.saveAt) {
+        ui.saveAt = 0;
+        const std::string err = ui.app.saveOnExit();       // skipped if the file was just edited elsewhere
+        if (!err.empty()) changed(err);
+    }
+    if (!ui.busy && ui.ticks % 5 == 0) {
         std::vector<std::string> w;
         if (ui.app.pollReload(w)) { applyWindowOptions(); refresh(true); showWarnings(w); }
     }
@@ -611,6 +714,18 @@ void build() {
     gtk_menu_shell_append(GTK_MENU_SHELL(fileMenu), gtk_separator_menu_item_new());
     key(addItem(fileMenu, "_Quit", [] { gtk_window_close(GTK_WINDOW(ui.win)); }), GDK_KEY_q, ctrl);
 
+    GtkWidget* viewItem = gtk_menu_item_new_with_mnemonic("_View");
+    gtk_menu_shell_append(GTK_MENU_SHELL(menuBar), viewItem);
+    GtkWidget* viewMenu = gtk_menu_new();
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(viewItem), viewMenu);
+    key(addItem(viewMenu, "_Larger font", [] { zoomFont(1); }), GDK_KEY_plus, 0);
+    key(addItem(viewMenu, "_Smaller font", [] { zoomFont(-1); }), GDK_KEY_minus, 0);
+    key(addItem(viewMenu, "System font si_ze", [] { zoomFont(0); }), GDK_KEY_0, ctrl);
+
+    gtk_menu_shell_append(GTK_MENU_SHELL(viewMenu), gtk_separator_menu_item_new());
+    addItem(viewMenu, "_Expand all groups", [] { collapseAll(false); });
+    addItem(viewMenu, "_Collapse all groups", [] { collapseAll(true); });
+
     GtkWidget* toolsItem = gtk_menu_item_new_with_mnemonic("_Tools");
     gtk_menu_shell_append(GTK_MENU_SHELL(menuBar), toolsItem);
     GtkWidget* toolsMenu = gtk_menu_new();
@@ -631,7 +746,8 @@ void build() {
     gtk_box_pack_start(GTK_BOX(outer), ui.box, TRUE, TRUE, 0);
     ui.tiles = gtk_drawing_area_new();
     gtk_widget_set_no_show_all(ui.tiles, TRUE);
-    gtk_widget_add_events(ui.tiles, GDK_BUTTON_PRESS_MASK);
+    gtk_widget_add_events(ui.tiles, GDK_BUTTON_PRESS_MASK | GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
+    g_signal_connect(ui.tiles, "scroll-event", G_CALLBACK(onScroll), nullptr);
     gtk_widget_set_has_tooltip(ui.tiles, TRUE);
     g_signal_connect(ui.tiles, "draw", G_CALLBACK(onDrawTiles), nullptr);
     g_signal_connect(ui.tiles, "button-press-event", G_CALLBACK(+[](GtkWidget*, GdkEventButton* e, gpointer) -> gboolean {
@@ -679,6 +795,9 @@ void build() {
         gtk_tree_view_append_column(GTK_TREE_VIEW(ui.tree), c);
     }
     gtk_container_add(GTK_CONTAINER(ui.scroll), ui.tree);
+    g_signal_connect(ui.tree, "scroll-event", G_CALLBACK(onScroll), nullptr);
+    ui.fontCss = gtk_css_provider_new();
+    gtk_style_context_add_provider(gtk_widget_get_style_context(ui.tree), GTK_STYLE_PROVIDER(ui.fontCss), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_signal_connect(ui.tree, "row-expanded", G_CALLBACK(+[](GtkTreeView*, GtkTreeIter* it, GtkTreePath*, gpointer) { onExpanded(it, false); }), nullptr);
     g_signal_connect(ui.tree, "row-collapsed", G_CALLBACK(+[](GtkTreeView*, GtkTreeIter* it, GtkTreePath*, gpointer) { onExpanded(it, true); }), nullptr);
     g_signal_connect(ui.tree, "row-activated", G_CALLBACK(+[](GtkTreeView* t, GtkTreePath* p, GtkTreeViewColumn*, gpointer) {
@@ -691,7 +810,10 @@ void build() {
     g_signal_connect(ui.tree, "button-press-event", G_CALLBACK(+[](GtkWidget* t, GdkEventButton* e, gpointer) -> gboolean {
         if (e->type != GDK_BUTTON_PRESS || e->button != 3 || e->window != gtk_tree_view_get_bin_window(GTK_TREE_VIEW(t))) return FALSE;
         GtkTreePath* p = nullptr;
-        if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(t), int(e->x), int(e->y), &p, nullptr, nullptr, nullptr)) return FALSE;
+        if (!gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(t), int(e->x), int(e->y), &p, nullptr, nullptr, nullptr)) {
+            popup(0, "", true, reinterpret_cast<GdkEvent*>(e), nullptr);       // below the last row
+            return TRUE;
+        }
         gtk_tree_view_set_cursor(GTK_TREE_VIEW(t), p, nullptr, FALSE);
         int id; std::string g; bool ig;
         if (rowAt(p, id, g, ig)) popup(id, g, ig, reinterpret_cast<GdkEvent*>(e), nullptr);
@@ -714,6 +836,13 @@ void build() {
     gtk_box_pack_end(GTK_BOX(outer), ui.status, FALSE, FALSE, 0);
 
     g_signal_connect(ui.win, "key-press-event", G_CALLBACK(+[](GtkWidget*, GdkEventKey* e, gpointer) -> gboolean {
+        if (!(e->state & GDK_MOD1_MASK)) {
+            switch (e->keyval) {
+            case GDK_KEY_plus: case GDK_KEY_equal: case GDK_KEY_KP_Add: zoomFont(1); return TRUE;
+            case GDK_KEY_minus: case GDK_KEY_KP_Subtract: zoomFont(-1); return TRUE;
+            case GDK_KEY_0: case GDK_KEY_KP_0: if (e->state & GDK_CONTROL_MASK) { zoomFont(0); return TRUE; } break;
+            }
+        }
         if (e->keyval == GDK_KEY_F5) { ui.app.monitor.pingNow(); return TRUE; }
         if (e->keyval == GDK_KEY_comma && (e->state & GDK_CONTROL_MASK)) { openSettings(); return TRUE; }
         return FALSE;

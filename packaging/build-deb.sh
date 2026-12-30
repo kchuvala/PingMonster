@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds build/pingmonster_VERSION_ARCH.deb. Run through "make deb".
 set -eu
-VERSION=${VERSION:-1.2.0}
+VERSION=${VERSION:-1.3.0}
 ARCH=$(dpkg --print-architecture)
 WORK=build/deb
 ROOT=$WORK/pingmonster

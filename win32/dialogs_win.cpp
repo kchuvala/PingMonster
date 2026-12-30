@@ -3,6 +3,7 @@
  * @brief Windows dialogs: add and edit hosts and groups, and the Settings property sheet.
  */
 #include "ui.h"
+#include <algorithm>
 #include <commdlg.h>
 #include <prsht.h>
 #include <set>
@@ -66,6 +67,26 @@ int dpiOf(HWND w) {
     int d = GetDeviceCaps(dc, LOGPIXELSX);
     ReleaseDC(nullptr, dc);
     return d;
+}
+
+/**
+ * @brief Describes the font of the host list for Windows.
+ *
+ * @param[in] cfg Settings that supply the family and style.
+ * @param[in] points Size in points.
+ * @param[in] dpi Screen resolution.
+ * @param[in] heading True for the bold variant used by headings and tile names.
+ * @return Font description for CreateFontIndirectW().
+ */
+LOGFONTW listFontOf(const Config& cfg, double points, int dpi, bool heading) {
+    LOGFONTW f{};
+    f.lfHeight = -std::max(1L, long(points * dpi / 72 + 0.5));
+    f.lfWeight = cfg.listFontBold ? FW_BOLD : heading ? FW_SEMIBOLD : FW_NORMAL;
+    f.lfItalic = cfg.listFontItalic;
+    f.lfCharSet = DEFAULT_CHARSET;
+    f.lfQuality = CLEARTYPE_QUALITY;
+    lstrcpynW(f.lfFaceName, cfg.listFont.empty() ? L"Segoe UI" : wide(cfg.listFont).c_str(), LF_FACESIZE);
+    return f;
 }
 
 /**
@@ -761,6 +782,20 @@ INT_PTR CALLBACK colorsProc(HWND d, UINT m, WPARAM w, LPARAM l) {
 }
 
 /**
+ * @brief Shows the name of the host list font on the General page.
+ *
+ * @param[in] d Page.
+ * @param[in] c Settings being edited.
+ */
+void showFont(HWND d, const Config& c) {
+    std::string t = c.listFont.empty() ? "Segoe UI" : c.listFont;
+    t += ", " + std::to_string(c.listFontSize ? c.listFontSize : kSystemFontSize) + " pt";
+    if (c.listFontBold) t += ", bold";
+    if (c.listFontItalic) t += ", italic";
+    setText(d, IDC_FONTNAME, t);
+}
+
+/**
  * @brief Dialog procedure for the General page.
  *
  * @param[in] d Page.
@@ -781,10 +816,35 @@ INT_PTR CALLBACK generalProc(HWND d, UINT m, WPARAM w, LPARAM l) {
         SendDlgItemMessageW(d, IDC_TIMEOUTUD, UDM_SETACCEL, 1, reinterpret_cast<LPARAM>(&a));
         CheckDlgButton(d, IDC_TOP, s->edit.alwaysOnTop);
         SetDlgItemTextW(d, IDC_PATH, s->app.file().c_str());
+        showFont(d, s->edit);
         attach(d, l);                      // last, so filling the fields does not count as a change
         return TRUE;
     }
     case WM_COMMAND:
+        if (s && LOWORD(w) == IDC_FONT) {
+            Config& c = s->edit;
+            LOGFONTW f = listFontOf(c, c.listFontSize ? c.listFontSize : kSystemFontSize, dpiOf(nullptr), false);
+            CHOOSEFONTW cf{};
+            cf.lStructSize = sizeof cf;
+            cf.hwndOwner = GetParent(d);
+            cf.lpLogFont = &f;
+            cf.Flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT | CF_LIMITSIZE | CF_NOVERTFONTS | CF_NOSCRIPTSEL;
+            cf.nSizeMin = kMinFontSize;
+            cf.nSizeMax = kMaxFontSize;
+            if (!ChooseFontW(&cf)) return TRUE;
+            c.listFont = utf8(f.lfFaceName);
+            c.listFontSize = std::min(std::max((cf.iPointSize + 5) / 10, kMinFontSize), kMaxFontSize);
+            c.listFontBold = f.lfWeight >= FW_SEMIBOLD;
+            c.listFontItalic = f.lfItalic != 0;
+        } else if (s && LOWORD(w) == IDC_FONTRESET) {
+            s->edit.listFont.clear();
+            s->edit.listFontSize = 0;
+            s->edit.listFontBold = s->edit.listFontItalic = false;
+        }
+        if (s && (LOWORD(w) == IDC_FONT || LOWORD(w) == IDC_FONTRESET)) {
+            showFont(d, s->edit);
+            PropSheet_Changed(GetParent(d), d);
+        }
         if (s && (HIWORD(w) == EN_CHANGE || LOWORD(w) == IDC_TOP)) PropSheet_Changed(GetParent(d), d);
         return TRUE;
     case WM_NOTIFY: {

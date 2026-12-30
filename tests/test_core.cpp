@@ -76,7 +76,16 @@ static void ini() {
     CHECK(w.empty() && d.str() == out);                       // stable round trip
     w.clear();
     Config e = Config::parse("[General]\ntimeout_ms = abc\n[Host 1]\naddress=1.2.3.999\ninterval = 0\n[Host 2]\nname=x\n[Colors]\nonline=red\n", w);
-    CHECK(w.size() == 5 && e.timeoutMs == 2000 && e.hosts.size() == 1 && e.hosts[0].interval == 30);
+    CHECK(w.size() == 5 && e.timeoutMs == 2000 && e.hosts.size() == 1 && e.hosts[0].interval == 360 && e.defaultInterval == 360);
+    w.clear();
+    e = Config::parse("[General]\nlist_font = DejaVu Sans Mono\nlist_font_size = 14\nlist_font_bold = yes\n[Colors]\npinging = #112233\n", w);
+    CHECK(w.empty() && e.listFont == "DejaVu Sans Mono" && e.listFontSize == 14 && e.listFontBold && !e.listFontItalic);
+    e = Config::parse(e.str(), w);
+    CHECK(w.empty() && e.listFontSize == 14 && (e.colors[int(State::Pinging)] == Color{0x11, 0x22, 0x33}));
+    e = Config(); CHECK((e.colors[int(State::Pinging)] == Color{0, 255, 255}) && std::string(stateName(State::Pinging)) == "Pinging...");
+    CHECK(e.zoomFont(1, 10) && e.listFontSize == 11 && e.zoomFont(-2, 10) && e.listFontSize == 9);
+    CHECK(e.zoomFont(100, 10) && e.listFontSize == 32 && !e.zoomFont(1, 10) && e.zoomFont(-100, 10) && e.listFontSize == 6 && !e.zoomFont(-1, 10));
+    CHECK(e.zoomFont(0, 10) && e.listFontSize == 0 && !e.zoomFont(0, 10));
 }
 
 /**
@@ -93,6 +102,10 @@ static void editing() {
     c.renameGroup(c.groups[0].name, "Mobiles"); CHECK(c.findHost(a)->group == "Mobiles");
     c.removeGroup(c.groups[0].name); CHECK(c.findHost(a)->group.empty() && c.hosts.size() == 3 && c.hosts[0].id == t);
     c.removeHost(t); CHECK(c.hosts.size() == 2);
+    c.collapseAll(true); CHECK(c.ungroupedCollapsed && !c.groups.empty() && c.groups[0].collapsed && c.groups.back().collapsed && c.isCollapsed(""));
+    std::vector<std::string> w; CHECK(Config::parse(c.str(), w).ungroupedCollapsed && w.empty());
+    c.setCollapsed("", false); CHECK(!c.isCollapsed("") && c.isCollapsed(c.groups[0].name));
+    c.collapseAll(false); CHECK(!c.ungroupedCollapsed && !c.groups[0].collapsed);
 }
 
 /**
@@ -127,6 +140,10 @@ static void monitor() {
         CHECK(mon.snapshot()[slow].state == State::Online);
         nap(1100); CHECK(mon.snapshot()[slow].state == State::Offline);
         mon.update(c, true); CHECK(mon.snapshot()[fast].state == State::Paused);
+        CHECK(!mon.snapshot()[fast].pinging);
+        mon.update(c, false); nap(100); CHECK(mon.snapshot()[slow].pinging);          // instant reply, still shown
+        nap(kPingingMs); mon.version(); CHECK(!mon.snapshot()[slow].pinging);
+        mon.update(c, true);
         before = count("fast"); nap(1200); CHECK(count("fast") == before);
         nap(50);
     }
@@ -169,6 +186,8 @@ static void files() {
         spit(f, slurp(f) + "\n[Host 2]\nname = B\naddress = 127.0.0.2\n");     // edit by hand while running
         CHECK(a.changedOnDisk() && !a.pollReload(w) && a.pollReload(w) && a.cfg.hosts.size() == 2 && a.cfg.hosts[0].id == id);
         View v = a.view(true); CHECK(v.tiles.size() == 1 && v.rows.size() == 3 && v.rows[1].group.empty());
+        a.cfg.collapseAll(true); CHECK(a.view(true).rows.size() == 2 && a.view(false).rows.size() == 3 && a.view(true).rows[1].collapsed);
+        a.cfg.collapseAll(false);
         spit(f, slurp(f) + "; late edit\n");
         std::string t = slurp(f); a.cfg.winW = 1234; CHECK(a.saveOnExit().empty() && slurp(f) == t);
     }
@@ -217,6 +236,9 @@ static void tiles() {
     TileLayout t = layoutTiles(10, 760, 400); CHECK(!t.compact && t.cols == 4 && t.height == 6 + 3 * 56);
     t = layoutTiles(40, 760, 300); CHECK(t.compact);
     t = layoutTiles(3, 50, 300); CHECK(t.cols == 1);
+    t = layoutTiles(4, 1600, 900, 1, 2); CHECK(!t.compact && t.scale == 2 && t.tileH == 100);
+    t = layoutTiles(40, 760, 400, 1, 3); CHECK(t.compact && t.scale < 3 && t.height <= 400);         // shrinks to fit
+    CHECK(layoutTiles(40, 760, 0, 1, 3).height == layoutTiles(40, 760, 0).height && layoutTiles(4, 760, 0, 1, 0.6).scale == 0.6);
     t = layoutTiles(5, 760, 400); int x, y; t.rect(4, x, y); CHECK(t.hit(x + 2, y + 2, 5) == 4 && t.hit(0, 0, 5) == -1 && t.hit(x + t.tileW + 9, y + 2, 5) == -1);
 }
 

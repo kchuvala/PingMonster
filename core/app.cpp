@@ -52,27 +52,33 @@ int TileLayout::hit(int px, int py, int count) const {
 /**
  * @brief Arranges tiles in columns, using two-line tiles if they fit and one-line tiles otherwise.
  *
+ * If one-line tiles do not fit either, an enlarged zoom is reduced step by step, down to 1.
+ *
  * @param[in] count Number of tiles.
  * @param[in] width Available width in pixels.
- * @param[in] maxHeight Preferred height limit in pixels. One-line tiles may still exceed it; pass 0
+ * @param[in] maxHeight Preferred height limit in pixels. The smallest tiles may still exceed it; pass 0
  *     to get the smallest height that shows every tile.
  * @param[in] scale Screen scale, where 1 means 96 DPI.
+ * @param[in] zoom Font size relative to the system font.
  * @return The layout; its height is 0 if there are no tiles.
  */
-TileLayout layoutTiles(int count, int width, int maxHeight, double scale) {
+TileLayout layoutTiles(int count, int width, int maxHeight, double scale, double zoom) {
     TileLayout t;
+    t.scale = scale * zoom;
     if (count <= 0) return t;
-    for (int pass = 0; pass < 2; ++pass) {
-        t.compact = pass == 1;
-        t.gap = int((t.compact ? 4 : 6) * scale);
-        t.tileH = int((t.compact ? 26 : 50) * scale);
-        const int minW = int((t.compact ? 150 : 170) * scale);
+    const double smallest = std::min(zoom, 1.0);
+    for (int pass = 0;; ++pass) {
+        t.compact = pass > 0;
+        if (pass > 1) zoom = std::max(smallest, zoom * 0.9);
+        t.scale = scale * zoom;
+        t.gap = std::max(2, int((t.compact ? 4 : 6) * t.scale));
+        t.tileH = int((t.compact ? 26 : 50) * t.scale);
+        const int minW = int((t.compact ? 150 : 170) * t.scale);
         t.cols = std::max(1, (width - t.gap) / (minW + t.gap));
         t.tileW = std::max(1, (width - t.gap) / t.cols - t.gap);
         t.height = t.gap + (count + t.cols - 1) / t.cols * (t.tileH + t.gap);
-        if (t.height <= maxHeight) break;
+        if (t.height <= maxHeight || (t.compact && zoom <= smallest)) return t;
     }
-    return t;
 }
 
 // ---- command line ---------------------------------------------------------
@@ -453,13 +459,14 @@ View App::view(bool skipCollapsed) const {
             ++members;
             ++total[int(st.state)];
             online += st.state == State::Online;
+            const State show = st.pinging ? State::Pinging : st.state;   // totals keep the last result
             if (h.pinned) {
                 Tile t;
                 t.hostId = h.id;
-                t.state = st.state;
+                t.state = show;
                 t.name = h.name;
-                t.status = st.state == State::Online ? msText(st.ms) : stateName(st.state);
-                if (t.status.empty()) t.status = stateName(st.state);
+                t.status = show == State::Online ? msText(st.ms) : "";
+                if (t.status.empty()) t.status = stateName(show);
                 t.tip = h.name + "\n" + stateName(st.state) + (st.detail.empty() ? "" : ": " + st.detail) +
                         "\n" + h.address + (st.ip.empty() || st.ip == h.address ? "" : " (" + st.ip + ")") +
                         (name.empty() ? "" : "\n" + name) +
@@ -472,9 +479,9 @@ View App::view(bool skipCollapsed) const {
             Row r;
             r.group = name;
             r.hostId = h.id;
-            r.state = st.state;
+            r.state = show;
             r.cells[0] = h.name;
-            r.cells[1] = stateName(st.state);
+            r.cells[1] = stateName(show);
             r.cells[2] = msText(st.ms);
             r.cells[3] = h.address + (st.ip.empty() || st.ip == h.address ? "" : " (" + st.ip + ")");
             r.cells[4] = timeText(st.lastSeen);
@@ -485,7 +492,7 @@ View App::view(bool skipCollapsed) const {
         Row head;
         head.isGroup = true;
         head.group = name;
-        head.collapsed = g && g->collapsed;
+        head.collapsed = cfg.isCollapsed(name);
         head.cells[0] = name.empty() ? "Ungrouped" : name;
         head.cells[1] = g && !g->enabled ? "Paused" : std::to_string(online) + " of " + std::to_string(members) + " online";
         if (rows.empty()) head.cells[3] = "All shown above";

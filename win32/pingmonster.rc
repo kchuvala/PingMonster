@@ -15,6 +15,15 @@ BEGIN
     MENUITEM SEPARATOR
     MENUITEM "E&xit\tAlt+F4", IDM_EXIT
   END
+  POPUP "&View"
+  BEGIN
+    MENUITEM "&Larger font\t+", IDM_LARGER
+    MENUITEM "&Smaller font\t-", IDM_SMALLER
+    MENUITEM "System font si&ze\tCtrl+0", IDM_FONTSIZE
+    MENUITEM SEPARATOR
+    MENUITEM "&Expand all groups", IDM_EXPAND
+    MENUITEM "&Collapse all groups", IDM_COLLAPSE
+  END
   POPUP "&Tools"
   BEGIN
     MENUITEM "Scan sub&net...\tCtrl+N", IDM_SCAN
@@ -22,16 +31,16 @@ BEGIN
 END
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,2,0,0
-PRODUCTVERSION 1,2,0,0
+FILEVERSION 1,3,0,0
+PRODUCTVERSION 1,3,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
   BLOCK "StringFileInfo" BEGIN BLOCK "040904B0" BEGIN
     VALUE "FileDescription", "PingMonster"
-    VALUE "FileVersion", "1.2.0"
+    VALUE "FileVersion", "1.3.0"
     VALUE "ProductName", "PingMonster"
-    VALUE "ProductVersion", "1.2.0"
+    VALUE "ProductVersion", "1.3.0"
   END END
   BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END
 END
@@ -145,7 +154,10 @@ BEGIN
   LTEXT "", IDC_LABEL0+6, 10, 133, 70, 9
   CONTROL "", IDC_COLOR0+6, "Button", BS_OWNERDRAW | WS_TABSTOP, 84, 130, 66, 15
   LTEXT "", IDC_HELP0+6, 158, 133, 210, 9
-  PUSHBUTTON "&Restore default colors", IDC_RESET, 84, 156, 100, 14
+  LTEXT "", IDC_LABEL0+7, 10, 153, 70, 9
+  CONTROL "", IDC_COLOR0+7, "Button", BS_OWNERDRAW | WS_TABSTOP, 84, 150, 66, 15
+  LTEXT "", IDC_HELP0+7, 158, 153, 210, 9
+  PUSHBUTTON "&Restore default colors", IDC_RESET, 84, 176, 100, 14
 END
 
 IDD_GENERAL DIALOGEX 0, 0, 440, 220
@@ -165,7 +177,11 @@ BEGIN
   EDITTEXT IDC_MISSES, 184, 48, 50, 13, ES_NUMBER
   CONTROL "", IDC_MISSESUD, UPDOWN_CLASS, UD, 0, 0, 0, 0
   LTEXT "in a row, retried after one second", -1, 240, 50, 160, 9
-  AUTOCHECKBOX "Keep the PingMonster window on &top", IDC_TOP, 10, 72, 200, 11
-  LTEXT "Settings file", -1, 10, 94, 60, 9
-  EDITTEXT IDC_PATH, 10, 105, 360, 13, ES_READONLY | ES_AUTOHSCROLL
+  LTEXT "Host list font", -1, 10, 71, 60, 9
+  LTEXT "", IDC_FONTNAME, 72, 71, 194, 9, SS_NOPREFIX | SS_ENDELLIPSIS
+  PUSHBUTTON "Choose &font...", IDC_FONT, 270, 68, 70, 14
+  PUSHBUTTON "&Use system font", IDC_FONTRESET, 344, 68, 76, 14
+  AUTOCHECKBOX "Keep the PingMonster window on &top", IDC_TOP, 10, 92, 200, 11
+  LTEXT "Settings file", -1, 10, 114, 60, 9
+  EDITTEXT IDC_PATH, 10, 125, 360, 13, ES_READONLY | ES_AUTOHSCROLL
 END

@@ -56,6 +56,38 @@ void onSignal(GtkWidget* w, const char* signal, std::function<void()> fn) {
                           f, +[](gpointer p, GClosure*) { delete static_cast<std::function<void()>*>(p); }, GConnectFlags(0));
 }
 
+/**
+ * @brief Gets the font of the host list, with the system font filling in what is not set.
+ *
+ * @param[in] cfg Settings.
+ * @return New font description; the caller frees it with pango_font_description_free().
+ */
+PangoFontDescription* listFontOf(const Config& cfg) {
+    char* name = nullptr;
+    g_object_get(gtk_settings_get_default(), "gtk-font-name", &name, nullptr);
+    PangoFontDescription* f = pango_font_description_from_string(name ? name : "Sans 10");
+    g_free(name);
+    if (pango_font_description_get_size(f) <= 0 || pango_font_description_get_size_is_absolute(f))
+        pango_font_description_set_size(f, 10 * PANGO_SCALE);
+    if (!cfg.listFont.empty()) pango_font_description_set_family(f, cfg.listFont.c_str());
+    if (cfg.listFontSize) pango_font_description_set_size(f, cfg.listFontSize * PANGO_SCALE);
+    if (cfg.listFontBold) pango_font_description_set_weight(f, PANGO_WEIGHT_BOLD);
+    if (cfg.listFontItalic) pango_font_description_set_style(f, PANGO_STYLE_ITALIC);
+    return f;
+}
+
+/**
+ * @brief Gets the size of the system font.
+ *
+ * @return Size in points.
+ */
+int systemFontSize() {
+    PangoFontDescription* f = listFontOf(Config());
+    const int size = pango_font_description_get_size(f) / PANGO_SCALE;
+    pango_font_description_free(f);
+    return size;
+}
+
 namespace {
 
 /**
@@ -299,6 +331,7 @@ struct Settings {
     GtkWidget* interval = nullptr;         ///< Interval for new hosts.
     GtkWidget* timeout = nullptr;          ///< Reply timeout.
     GtkWidget* misses = nullptr;           ///< Failed pings before a state change.
+    GtkWidget* font = nullptr;             ///< Host list font.
     GtkWidget* top = nullptr;              ///< "Keep on top" check box.
 
     /**
@@ -822,14 +855,43 @@ void settingsDialog(GtkWindow* parent, App& app, std::function<void()> applied) 
     addRow(g, 0, "Interval for _new hosts", s.interval, "seconds");
     addRow(g, 1, "Wait for a _reply up to", s.timeout, "milliseconds");
     addRow(g, 2, "Failed pings _before a host changes state", s.misses, "in a row, retried after one second");
-    gtk_grid_attach(GTK_GRID(g), s.top, 0, 3, 3, 1);
+    GtkWidget* fontRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    s.font = gtk_font_button_new();
+    auto showFont = [&] {
+        PangoFontDescription* f = listFontOf(s.edit);
+        gtk_font_chooser_set_font_desc(GTK_FONT_CHOOSER(s.font), f);
+        pango_font_description_free(f);
+    };
+    showFont();
+    onSignal(s.font, "font-set", [&] {
+        PangoFontDescription* f = gtk_font_chooser_get_font_desc(GTK_FONT_CHOOSER(s.font));
+        if (!f) return;
+        const char* family = pango_font_description_get_family(f);
+        s.edit.listFont = family ? family : "";
+        s.edit.listFontSize = std::min(std::max(pango_font_description_get_size(f) / PANGO_SCALE, kMinFontSize), kMaxFontSize);
+        s.edit.listFontBold = pango_font_description_get_weight(f) >= PANGO_WEIGHT_SEMIBOLD;
+        s.edit.listFontItalic = pango_font_description_get_style(f) != PANGO_STYLE_NORMAL;
+        pango_font_description_free(f);
+        showFont();                        // shows the size after limiting it
+    });
+    GtkWidget* fontReset = gtk_button_new_with_label("Use system font");
+    onSignal(fontReset, "clicked", [&] {
+        s.edit.listFont.clear();
+        s.edit.listFontSize = 0;
+        s.edit.listFontBold = s.edit.listFontItalic = false;
+        showFont();
+    });
+    gtk_box_pack_start(GTK_BOX(fontRow), s.font, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(fontRow), fontReset, FALSE, FALSE, 0);
+    addRow(g, 3, "Host list _font", fontRow);
+    gtk_grid_attach(GTK_GRID(g), s.top, 0, 4, 3, 1);
     GtkWidget* path = gtk_label_new(("Settings file: " + app.file().u8string()).c_str());
     gtk_label_set_xalign(GTK_LABEL(path), 0);
     gtk_label_set_selectable(GTK_LABEL(path), TRUE);
     gtk_label_set_line_wrap(GTK_LABEL(path), TRUE);
     gtk_label_set_line_wrap_mode(GTK_LABEL(path), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_max_width_chars(GTK_LABEL(path), 70);
-    gtk_grid_attach(GTK_GRID(g), path, 0, 4, 3, 1);
+    gtk_grid_attach(GTK_GRID(g), path, 0, 5, 3, 1);
     gtk_notebook_append_page(GTK_NOTEBOOK(book), genBox, gtk_label_new("General"));
 
     s.fill({}, "");

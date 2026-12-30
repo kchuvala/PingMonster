@@ -49,10 +49,11 @@ struct TileLayout {
     int gap = 0;                           ///< Space around tiles.
     int height = 0;                        ///< Total height, including gaps.
     bool compact = false;                  ///< True for one-line tiles.
+    double scale = 1;                      ///< Scale used, where 1 means 96 DPI and the system font size.
     void rect(int i, int& x, int& y) const;
     int hit(int px, int py, int count) const;
 };
-TileLayout layoutTiles(int count, int width, int maxHeight, double scale = 1);
+TileLayout layoutTiles(int count, int width, int maxHeight, double scale = 1, double zoom = 1);
 
 /** @brief Parsed command line. */
 struct CommandLine {

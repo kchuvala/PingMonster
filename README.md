@@ -20,7 +20,7 @@ The Windows program is one file with no DLLs to ship. On Linux, `sudo make insta
 ## Debian / Ubuntu package
 
 ```sh
-sudo apt install ./pingmonster_1.2.0_amd64.deb    # install, with anything it needs
+sudo apt install ./pingmonster_1.3.0_amd64.deb    # install, with anything it needs
 sudo apt remove pingmonster                       # uninstall; your settings are kept
 ```
 
@@ -35,6 +35,8 @@ sudo apt remove pingmonster                       # uninstall; your settings are
 - **Settings** manages hosts, groups, colors and timing. In the Hosts tab you can select several hosts and pause or pin them together.
 - **Tools > Scan subnet** (Ctrl+N) pings every address of a subnet and lists the hosts that answer. See below.
 - **File > Open** switches to another settings file, and **Save As** saves the current settings under a new name and carries on with that file. Changes made in the program are saved right away, so **Save** is only needed to store the window size and folded groups before you exit.
+- **Expand all groups** and **Collapse all groups** are in the View menu and in every right-click menu.
+- **Font size:** hold Ctrl and turn the mouse wheel, or press + and -. Ctrl+0 returns to the system size. Sizes go from 6 to 32 points. Choose the font itself in Settings, on the General tab. The tiles follow the list font but shrink again if they would not fit.
 - F5 pings everything now. Ctrl+comma opens Settings.
 
 ## Scanning a subnet
@@ -57,6 +59,7 @@ Enter a subnet such as `192.168.1.0/24` (or `192.168.1.0/255.255.255.0`), or pic
 | Name not found | The hostname has no IPv4 address |
 | Error | The ping could not be sent |
 | Waiting | Not checked yet |
+| Pinging... | A ping is in progress. Shown for at least half a second; the totals keep counting the last result |
 | Paused | The host, its group, or everything is paused |
 
 By default a host changes state after two failed pings in a row, with the second sent one second after the first, so one lost packet does not raise a false alarm. Set this to 1 in Settings to react to every miss.
@@ -77,10 +80,12 @@ You can edit it while PingMonster is running; changes load within a few seconds.
 
 ```ini
 [General]
-default_interval = 30
+default_interval = 360
 timeout_ms = 2000
 misses_before_offline = 2
 always_on_top = no
+list_font = DejaVu Sans
+list_font_size = 12
 
 [Colors]
 online = #2E8B57

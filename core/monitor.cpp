@@ -27,6 +27,7 @@ struct Item {
     int misses = 0;                        ///< Failed pings in a row.
     uint64_t epoch = 0;                    ///< Changes on edit or pause; results for an older value are dropped.
     Clock::time_point due;                 ///< Time of the next ping.
+    Clock::time_point started;             ///< Time the last ping was sent.
     HostStatus st;                         ///< Status shown to the user.
 };
 
@@ -95,6 +96,7 @@ void Monitor::update(const Config& cfg, bool pauseAll) {
             it.epoch = ++s_->epoch;
             it.busy = false;
             it.misses = 0;
+            it.st.pinging = false;
             it.st.state = paused ? State::Paused : State::Waiting;
             it.st.ms = -1;
             it.due = now + milliseconds(15 * fresh++);   // avoid one big burst
@@ -135,6 +137,10 @@ void Monitor::pingNow(int id) {
  */
 uint64_t Monitor::version() const {
     std::lock_guard<std::mutex> l(s_->m);
+    // Most pings finish too fast to be seen, so "pinging" ends here rather than with the reply.
+    const auto limit = Clock::now() - milliseconds(kPingingMs);
+    for (auto& i : s_->items)
+        if (i.st.pinging && !i.busy && i.started <= limit) { i.st.pinging = false; ++s_->version; }
     return s_->version;
 }
 
@@ -170,6 +176,9 @@ void Monitor::worker(std::shared_ptr<Shared> s) {
         if (next->due > start) { const auto due = next->due; s->cv.wait_until(l, due); continue; }
 
         next->busy = true;
+        next->started = start;
+        next->st.pinging = true;
+        ++s->version;
         next->due = start + seconds(next->interval);
         const uint64_t epoch = next->epoch;
         const std::string address = next->address;

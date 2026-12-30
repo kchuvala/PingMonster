@@ -66,3 +66,13 @@
 #define IDC_PROGRESS 272  ///< Progress bar.
 #define IDC_STATUS   273  ///< Status text.
 #define IDC_NOTE     274  ///< Note about the group.
+
+#define IDC_FONT     280  ///< Choose font button.
+#define IDC_FONTNAME 281  ///< Name and size of the host list font.
+#define IDC_FONTRESET 282 ///< Use system font button.
+
+#define IDM_LARGER   340  ///< View menu: larger font.
+#define IDM_SMALLER  341  ///< View menu: smaller font.
+#define IDM_FONTSIZE 342  ///< View menu: system font size.
+#define IDM_EXPAND   343  ///< View and context menus: expand all groups.
+#define IDM_COLLAPSE 344  ///< View and context menus: collapse all groups.

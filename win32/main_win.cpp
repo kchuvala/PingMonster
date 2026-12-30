@@ -31,8 +31,14 @@ struct Ui {
     HWND empty = nullptr;                  ///< Hint shown when there are no hosts.
     HWND tip = nullptr;                    ///< Tooltip for the tiles.
     HWND buttons[4] = {};                  ///< Toolbar buttons, from left to right.
-    HFONT font = nullptr;                  ///< Normal font.
-    HFONT bold = nullptr;                  ///< Font for headings and tile names.
+    HFONT font = nullptr;                  ///< Font of buttons and the status bar.
+    HFONT listFont = nullptr;              ///< Font of the host list.
+    HFONT listBold = nullptr;              ///< Font of the group headings.
+    HFONT tileFont = nullptr;              ///< Font of the tiles.
+    HFONT tileBold = nullptr;              ///< Font of the tile names.
+    double columnScale = 0;                ///< Scale that the column widths match; 0 before they are set.
+    int wheel = 0;                         ///< Mouse wheel movement not yet turned into a font step.
+    int saveAt = 0;                        ///< Timer tick at which to save a new font size; 0 for none.
     View view;                             ///< What is currently shown.
     TileLayout layout;                     ///< Current arrangement of the tiles.
     uint64_t seen = 0;                     ///< Monitor::version() of what is shown.
@@ -55,6 +61,7 @@ Ui ui;                                     ///< The main window.
  */
 int px(int v) { return MulDiv(v, ui.dpi, 96); }
 void refresh(bool force = false);
+void place();
 
 /** @brief Marks the window as busy for as long as the object exists. */
 struct Busy {
@@ -92,11 +99,73 @@ void showWarnings(const std::vector<std::string>& w) {
 }
 
 /**
+ * @brief Gets the size of the host list font relative to the system font.
+ *
+ * @return Zoom factor.
+ */
+double fontZoom() {
+    const int size = ui.app.cfg.listFontSize;
+    return size ? double(size) / kSystemFontSize : 1;
+}
+
+/**
+ * @brief Replaces a font handle.
+ *
+ * @param[in,out] font Handle to replace; the old font is deleted.
+ * @param[in] f Description of the new font.
+ */
+void replaceFont(HFONT& font, const LOGFONTW& f) {
+    HFONT old = font;
+    font = CreateFontIndirectW(&f);
+    DeleteObject(old);
+}
+
+/**
+ * @brief Applies the host list font to the list and scales the columns to match.
+ */
+void applyFont() {
+    const double points = kSystemFontSize * fontZoom();
+    HFONT old = ui.listFont;               // deleted only when the list no longer uses it
+    LOGFONTW f = listFontOf(ui.app.cfg, points, ui.dpi, false);
+    ui.listFont = CreateFontIndirectW(&f);
+    SendMessageW(ui.list, WM_SETREDRAW, FALSE, 0);         // one repaint instead of one per column
+    SendMessageW(ui.list, WM_SETFONT, reinterpret_cast<WPARAM>(ui.listFont), TRUE);
+    DeleteObject(old);
+    replaceFont(ui.listBold, listFontOf(ui.app.cfg, points, ui.dpi, true));
+
+    static const int widths[kColumns] = {205, 120, 75, 175, 85, 70};
+    const double scale = ui.dpi / 96.0 * fontZoom();
+    if (scale != ui.columnScale) {
+        for (int i = 0; i < kColumns; ++i) {
+            const double now = ui.columnScale > 0 ? ListView_GetColumnWidth(ui.list, i) / ui.columnScale : widths[i];
+            ListView_SetColumnWidth(ui.list, i, int(now * scale + 0.5));
+        }
+        ui.columnScale = scale;
+    }
+    SendMessageW(ui.list, WM_SETREDRAW, TRUE, 0);
+    RedrawWindow(ui.list, nullptr, nullptr, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
+}
+
+/**
+ * @brief Changes the size of the host list font. It is saved about a second after the last change.
+ *
+ * @param[in] steps Points to add, negative for a smaller font, or 0 for the system size.
+ */
+void zoomFont(int steps) {
+    if (ui.busy || !ui.app.cfg.zoomFont(steps, kSystemFontSize)) return;
+    applyFont();
+    place();
+    ui.saveAt = ui.ticks + 5;
+}
+
+/**
  * @brief Applies the "keep on top" setting and the title to the main window.
  */
 void applyWindowOptions() {
     SetWindowPos(ui.win, ui.app.cfg.alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SetWindowTextW(ui.win, wide(ui.app.title()).c_str());
+    applyFont();
+    place();
 }
 
 /**
@@ -238,7 +307,19 @@ void scanSubnet() {
  * @param[in] group Group name.
  */
 void collapse(const std::string& group) {
-    if (Group* g = ui.app.cfg.findGroup(group)) { g->collapsed = !g->collapsed; refresh(true); }  // saved with the next change or on exit
+    ui.app.cfg.setCollapsed(group, !ui.app.cfg.isCollapsed(group));    // saved with the next change or on exit
+    refresh(true);
+}
+
+/**
+ * @brief Folds or unfolds every group and saves the change.
+ *
+ * @param[in] collapsed True to fold.
+ */
+void collapseAll(bool collapsed) {
+    Config c = ui.app.cfg;
+    c.collapseAll(collapsed);
+    changed(ui.app.commit(c));
 }
 
 /**
@@ -253,6 +334,11 @@ void onCommand(int id) {
     case IDM_PAUSEALL: ui.app.pauseAll = !ui.app.pauseAll; ui.app.apply(); refresh(true); break;
     case IDM_SETTINGS: openSettings(); break;
     case IDM_SCAN: scanSubnet(); break;
+    case IDM_EXPAND: collapseAll(false); break;
+    case IDM_COLLAPSE: collapseAll(true); break;
+    case IDM_LARGER: zoomFont(1); break;
+    case IDM_SMALLER: zoomFont(-1); break;
+    case IDM_FONTSIZE: zoomFont(0); break;
     case IDM_OPEN: openFile(); break;
     case IDM_SAVE: saveFile(); break;
     case IDM_SAVEAS: saveFileAs(); break;
@@ -274,14 +360,18 @@ void onCommand(int id) {
  * @brief Opens the context menu for a host or a group.
  *
  * @param[in] hostId Host id, or 0 for the group menu.
- * @param[in] group Group name; ignored for a host.
+ * @param[in] group Group name; empty for the ungrouped hosts or an empty part of the list. Ignored for a
+ *     host.
  * @param[in] at Screen position.
  */
 void popup(int hostId, const std::string& group, POINT at) {   // hostId 0 = group menu
     HMENU m = CreatePopupMenu();
     if (!hostId) {
         const Group* g = ui.app.cfg.findGroup(group);
-        if (g) AppendMenuW(m, MF_STRING, IDM_GROUP, g->enabled ? L"&Pause group" : L"&Resume group");
+        if (g) {
+            AppendMenuW(m, MF_STRING, IDM_GROUP, g->enabled ? L"&Pause group" : L"&Resume group");
+            AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        }
     } else if (const Host* h = ui.app.cfg.findHost(hostId)) {
         AppendMenuW(m, MF_STRING, IDM_PING, L"Ping &now");
         AppendMenuW(m, MF_STRING, IDM_TOGGLE, h->enabled ? L"&Pause" : L"&Resume");
@@ -289,7 +379,10 @@ void popup(int hostId, const std::string& group, POINT at) {   // hostId 0 = gro
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(m, MF_STRING, IDM_EDIT, L"&Edit...");
         AppendMenuW(m, MF_STRING, IDM_REMOVE, L"Re&move...");
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     }
+    AppendMenuW(m, MF_STRING, IDM_EXPAND, L"E&xpand all groups");
+    AppendMenuW(m, MF_STRING, IDM_COLLAPSE, L"&Collapse all groups");
     ui.menuHost = hostId;
     ui.menuGroup = group;
     if (GetMenuItemCount(m) > 0) {
@@ -322,7 +415,10 @@ void place() {
     const int top = bh + 2 * pad, bottom = std::max(top, int(r.bottom - (s.bottom - s.top)));
     // Always-visible tiles get their space first; the list takes what is left.
     const int n = int(ui.view.tiles.size());
-    ui.layout = layoutTiles(n, r.right, std::max(0, bottom - top - px(110)), ui.dpi / 96.0);
+    ui.layout = layoutTiles(n, r.right, std::max(0, bottom - top - px(110)), ui.dpi / 96.0, fontZoom());
+    const double points = kSystemFontSize * ui.layout.scale * 96 / ui.dpi;
+    replaceFont(ui.tileFont, listFontOf(ui.app.cfg, points, ui.dpi, false));
+    replaceFont(ui.tileBold, listFontOf(ui.app.cfg, points, ui.dpi, true));
     const int th = n ? std::min(ui.layout.height, bottom - top) : 0;
     MoveWindow(ui.tiles, 0, top, r.right, th, TRUE);
     InvalidateRect(ui.tiles, nullptr, FALSE);
@@ -374,25 +470,14 @@ void refresh(bool force) {
 }
 
 /**
- * @brief Creates the fonts and column widths for the current screen resolution.
+ * @brief Creates the fonts for the current screen resolution.
  */
 void makeFonts() {
     ui.dpi = dpiOf(ui.win);
-    HFONT oldFont = ui.font, oldBold = ui.bold;
-    LOGFONTW f{};
-    f.lfHeight = -MulDiv(9, ui.dpi, 72);
-    f.lfCharSet = DEFAULT_CHARSET;
-    f.lfQuality = CLEARTYPE_QUALITY;
-    lstrcpyW(f.lfFaceName, L"Segoe UI");
-    ui.font = CreateFontIndirectW(&f);
-    f.lfWeight = FW_SEMIBOLD;
-    ui.bold = CreateFontIndirectW(&f);
-    for (HWND w : {ui.buttons[0], ui.buttons[1], ui.buttons[2], ui.buttons[3], ui.list, ui.status, ui.empty})
+    replaceFont(ui.font, listFontOf(Config(), kSystemFontSize, ui.dpi, false));
+    for (HWND w : {ui.buttons[0], ui.buttons[1], ui.buttons[2], ui.buttons[3], ui.status, ui.empty})
         SendMessageW(w, WM_SETFONT, reinterpret_cast<WPARAM>(ui.font), TRUE);
-    static const int widths[kColumns] = {205, 120, 75, 175, 85, 70};
-    for (int i = 0; i < kColumns; ++i) ListView_SetColumnWidth(ui.list, i, px(widths[i]));
-    DeleteObject(oldFont);
-    DeleteObject(oldBold);
+    applyFont();
 }
 
 // ---- tiles --------------------------------------------------------------------
@@ -412,8 +497,9 @@ void paintTiles(HWND w) {
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
     FillRect(mem, &r, GetSysColorBrush(COLOR_BTNFACE));
     SetBkMode(mem, TRANSPARENT);
-    HGDIOBJ oldFont = SelectObject(mem, ui.bold), oldPen = SelectObject(mem, GetStockObject(NULL_PEN));
+    HGDIOBJ oldFont = SelectObject(mem, ui.tileBold), oldPen = SelectObject(mem, GetStockObject(NULL_PEN));
     const TileLayout& t = ui.layout;
+    const auto sz = [&](int v) { return int(v * t.scale); };
     for (size_t i = 0; i < ui.view.tiles.size(); ++i) {
         const Tile& tile = ui.view.tiles[i];
         const Color bg = ui.app.cfg.colors[int(tile.state)];
@@ -421,26 +507,26 @@ void paintTiles(HWND w) {
         t.rect(int(i), x, y);
         HBRUSH b = CreateSolidBrush(ref(bg));
         HGDIOBJ oldBrush = SelectObject(mem, b);
-        RoundRect(mem, x, y, x + t.tileW + 1, y + t.tileH + 1, px(8), px(8));
+        RoundRect(mem, x, y, x + t.tileW + 1, y + t.tileH + 1, sz(8), sz(8));
         SelectObject(mem, oldBrush);
         DeleteObject(b);
         SetTextColor(mem, ref(textOn(bg)));
         const UINT flags = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX;
         const std::wstring name = wide(tile.name), st = wide(tile.status);
         if (t.compact) {
-            RECT s{x + t.tileW / 2, y, x + t.tileW - px(8), y + t.tileH}, m = s;
-            SelectObject(mem, ui.font);
+            RECT s{x + t.tileW / 2, y, x + t.tileW - sz(8), y + t.tileH}, m = s;
+            SelectObject(mem, ui.tileFont);
             DrawTextW(mem, st.c_str(), -1, &s, flags | DT_RIGHT);
             DrawTextW(mem, st.c_str(), -1, &m, DT_SINGLELINE | DT_CALCRECT | DT_NOPREFIX);
             const int used = std::min<int>(m.right - m.left, s.right - s.left);
-            RECT n{x + px(8), y, x + t.tileW - used - px(16), y + t.tileH};
-            SelectObject(mem, ui.bold);
+            RECT n{x + sz(8), y, x + t.tileW - used - sz(16), y + t.tileH};
+            SelectObject(mem, ui.tileBold);
             DrawTextW(mem, name.c_str(), -1, &n, flags);
         } else {
-            RECT n{x + px(10), y + px(4), x + t.tileW - px(10), y + t.tileH / 2}, s{n.left, y + t.tileH / 2, n.right, y + t.tileH - px(4)};
-            SelectObject(mem, ui.bold);
+            RECT n{x + sz(10), y + sz(4), x + t.tileW - sz(10), y + t.tileH / 2}, s{n.left, y + t.tileH / 2, n.right, y + t.tileH - sz(4)};
+            SelectObject(mem, ui.tileBold);
             DrawTextW(mem, name.c_str(), -1, &n, flags);
-            SelectObject(mem, ui.font);
+            SelectObject(mem, ui.tileFont);
             DrawTextW(mem, st.c_str(), -1, &s, flags);
         }
     }
@@ -507,6 +593,28 @@ LRESULT CALLBACK tilesProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
 // ---- list ---------------------------------------------------------------------
 
 /**
+ * @brief Draws the arrow of a group heading. It is a shape, not a character, so it works in any font.
+ *
+ * @param[in] dc Device context of the list.
+ * @param[in] row Row number.
+ * @param[in] collapsed True for a folded group.
+ */
+void drawArrow(HDC dc, int row, bool collapsed) {
+    RECT r;
+    ListView_GetItemRect(ui.list, row, &r, LVIR_LABEL);
+    const int h = r.bottom - r.top, a = std::max(3, h / 4);         // half the width of the arrow
+    const int x = r.left + a + px(3), y = r.top + h / 2;
+    const POINT right[3] = {{x - a / 2, y - a}, {x - a / 2, y + a}, {x + a / 2 + 1, y}};
+    const POINT down[3] = {{x - a, y - a / 2}, {x + a, y - a / 2}, {x, y + a / 2 + 1}};
+    const bool lit = (ListView_GetItemState(ui.list, row, LVIS_SELECTED) & LVIS_SELECTED) && GetFocus() == ui.list;
+    HGDIOBJ brush = SelectObject(dc, GetSysColorBrush(lit ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT));
+    HGDIOBJ pen = SelectObject(dc, GetStockObject(NULL_PEN));
+    Polygon(dc, collapsed ? right : down, 3);
+    SelectObject(dc, pen);
+    SelectObject(dc, brush);
+}
+
+/**
  * @brief Handles notifications from the host list: text, colors, clicks and keys.
  *
  * @param[in] n Notification header.
@@ -520,7 +628,7 @@ LRESULT onListNotify(NMHDR* n) {
         const Row* r = rowOf(it.iItem);
         if (r && (it.mask & LVIF_TEXT) && it.cchTextMax > 0) {
             std::wstring t = wide(r->cells[it.iSubItem]);
-            if (it.iSubItem == 0) t = (r->isGroup ? (r->group.empty() ? L"" : r->collapsed ? L"\u25BA " : L"\u25BC ") : L"      ") + t;
+            if (it.iSubItem == 0) t = (r->isGroup ? L"    " : L"      ") + t;
             lstrcpynW(it.pszText, t.c_str(), it.cchTextMax);
         }
         return 0;
@@ -532,12 +640,15 @@ LRESULT onListNotify(NMHDR* n) {
         case CDDS_PREPAINT: return CDRF_NOTIFYITEMDRAW;
         case CDDS_ITEMPREPAINT:
             if (r && r->isGroup) {
-                SelectObject(d->nmcd.hdc, ui.bold);
+                SelectObject(d->nmcd.hdc, ui.listBold);
                 d->clrTextBk = GetSysColor(COLOR_BTNFACE);
                 d->clrText = GetSysColor(COLOR_BTNTEXT);
-                return CDRF_NEWFONT;
+                return CDRF_NEWFONT | CDRF_NOTIFYPOSTPAINT;
             }
             return CDRF_NOTIFYSUBITEMDRAW;
+        case CDDS_ITEMPOSTPAINT:
+            if (r && r->isGroup) drawArrow(d->nmcd.hdc, int(d->nmcd.dwItemSpec), r->collapsed);
+            return CDRF_DODEFAULT;
         case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
             if (r && d->iSubItem == 1) {
                 // Drawn here so the state color also shows on the selected row.
@@ -548,6 +659,7 @@ LRESULT onListNotify(NMHDR* n) {
                 FillRect(d->nmcd.hdc, &c, b);
                 DeleteObject(b);
                 c.left += px(6);
+                SelectObject(d->nmcd.hdc, ui.listFont);
                 SetBkMode(d->nmcd.hdc, TRANSPARENT);
                 SetTextColor(d->nmcd.hdc, ref(textOn(bg)));
                 DrawTextW(d->nmcd.hdc, wide(r->cells[1]).c_str(), -1, &c, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -651,7 +763,7 @@ LRESULT CALLBACK mainProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         GetWindowRect(w, &o);
         GetWindowRect(ui.status, &s);
         const int frame = (o.bottom - o.top) - c.bottom;
-        const int need = ui.view.tiles.empty() ? 0 : layoutTiles(int(ui.view.tiles.size()), std::max(px(400), int(c.right)), 0, ui.dpi / 96.0).height;
+        const int need = ui.view.tiles.empty() ? 0 : layoutTiles(int(ui.view.tiles.size()), std::max(px(400), int(c.right)), 0, ui.dpi / 96.0, fontZoom()).height;
         auto* i = reinterpret_cast<MINMAXINFO*>(lp);
         i->ptMinTrackSize = {px(420), std::min<LONG>(frame + px(38) + need + (s.bottom - s.top) + px(40), i->ptMaxSize.y)};
         return 0;
@@ -664,7 +776,13 @@ LRESULT CALLBACK mainProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_TIMER:
-        if (!ui.busy && ++ui.ticks % 5 == 0) {
+        ++ui.ticks;
+        if (!ui.busy && ui.saveAt && ui.ticks >= ui.saveAt) {
+            ui.saveAt = 0;
+            const std::string err = ui.app.saveOnExit();   // skipped if the file was just edited elsewhere
+            if (!err.empty()) changed(err);
+        }
+        if (!ui.busy && ui.ticks % 5 == 0) {
             std::vector<std::string> warn;
             if (ui.app.pollReload(warn)) { applyWindowOptions(); refresh(true); showWarnings(warn); }
         }
@@ -698,7 +816,7 @@ LRESULT CALLBACK mainProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
                 ScreenToClient(ui.list, &h.pt);
                 i = int(SendMessageW(ui.list, LVM_SUBITEMHITTEST, 0, reinterpret_cast<LPARAM>(&h)));
             }
-            if (i < 0 || i >= int(ui.view.rows.size())) return 0;
+            if (i < 0 || i >= int(ui.view.rows.size())) { popup(0, "", p); return 0; }      // below the last row
             const Row r = ui.view.rows[i];
             popup(r.isGroup ? 0 : r.hostId, r.group, p);
             return 0;
@@ -783,12 +901,23 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     SetTimer(w, TIMER, 200, nullptr);
     showWarnings(warnings);
 
-    ACCEL keys[] = {{FVIRTKEY | FCONTROL, 'N', IDM_SCAN}, {FVIRTKEY | FCONTROL, 'O', IDM_OPEN}, {FVIRTKEY | FCONTROL, 'S', IDM_SAVE},
+    ACCEL keys[] = {{FVIRTKEY, VK_OEM_PLUS, IDM_LARGER}, {FVIRTKEY | FSHIFT, VK_OEM_PLUS, IDM_LARGER},
+                    {FVIRTKEY | FCONTROL, VK_OEM_PLUS, IDM_LARGER}, {FVIRTKEY | FCONTROL | FSHIFT, VK_OEM_PLUS, IDM_LARGER},
+                    {FVIRTKEY, VK_ADD, IDM_LARGER}, {FVIRTKEY | FCONTROL, VK_ADD, IDM_LARGER},
+                    {FVIRTKEY, VK_OEM_MINUS, IDM_SMALLER}, {FVIRTKEY | FCONTROL, VK_OEM_MINUS, IDM_SMALLER},
+                    {FVIRTKEY, VK_SUBTRACT, IDM_SMALLER}, {FVIRTKEY | FCONTROL, VK_SUBTRACT, IDM_SMALLER},
+                    {FVIRTKEY | FCONTROL, '0', IDM_FONTSIZE}, {FVIRTKEY | FCONTROL, VK_NUMPAD0, IDM_FONTSIZE},
+                    {FVIRTKEY | FCONTROL, 'N', IDM_SCAN}, {FVIRTKEY | FCONTROL, 'O', IDM_OPEN}, {FVIRTKEY | FCONTROL, 'S', IDM_SAVE},
                     {FVIRTKEY | FCONTROL | FSHIFT, 'S', IDM_SAVEAS},
                     {FVIRTKEY, VK_F5, IDM_PINGALL}, {FVIRTKEY | FCONTROL, VK_OEM_COMMA, IDM_SETTINGS}};
     HACCEL acc = CreateAcceleratorTableW(keys, int(std::size(keys)));
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.message == WM_MOUSEWHEEL && (GET_KEYSTATE_WPARAM(msg.wParam) & MK_CONTROL) && (msg.hwnd == w || IsChild(w, msg.hwnd))) {
+            ui.wheel += GET_WHEEL_DELTA_WPARAM(msg.wParam);
+            if (const int steps = ui.wheel / WHEEL_DELTA) { ui.wheel -= steps * WHEEL_DELTA; zoomFont(steps); }
+            continue;
+        }
         if (TranslateAcceleratorW(w, acc, &msg) || IsDialogMessageW(w, &msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);

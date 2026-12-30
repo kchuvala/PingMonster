@@ -24,6 +24,8 @@ std::wstring controlText(HWND w);
  */
 inline COLORREF ref(pm::Color c) { return RGB(c.r, c.g, c.b); }
 int dpiOf(HWND w);
+constexpr int kSystemFontSize = 9;         ///< Size of the user interface font, in points.
+LOGFONTW listFontOf(const pm::Config& cfg, double points, int dpi, bool heading);
 
 void message(HWND parent, UINT icon, const std::string& text);
 bool confirm(HWND parent, const std::string& text);

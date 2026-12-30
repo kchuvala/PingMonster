@@ -13,12 +13,15 @@
 
 namespace pm {
 
+constexpr int kPingingMs = 500;            ///< Shortest time that a ping is reported as in progress, in milliseconds.
+
 /** @brief Live status of a host. */
 struct HostStatus {
     State state = State::Waiting;          ///< Current state.
     double ms = -1;                        ///< Last round-trip time in milliseconds, or -1.
     std::string ip;                        ///< Address the host was last pinged at.
     std::string detail;                    ///< Extra explanation of the state; may be empty.
+    bool pinging = false;                  ///< True while a ping is in progress, for at least kPingingMs.
     std::time_t lastSeen = 0;              ///< Time of the last reply in this session; 0 if none.
 };
 

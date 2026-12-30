@@ -27,6 +27,7 @@ const StateInfo kStates[kStateCount] = {
     {"Name not found", "unresolved",  "The hostname has no IPv4 address",          {0x8E, 0x44, 0xAD}},
     {"Error",          "error",       "The ping could not be sent",                {0x5D, 0x40, 0x37}},
     {"Waiting",        "waiting",     "Not checked yet",                           {0x5B, 0x8D, 0xB8}},
+    {"Pinging...",     "pinging",     "A ping is in progress",                     {0x00, 0xFF, 0xFF}},
     {"Paused",         "paused",      "Pinging is turned off",                     {0x9E, 0x9E, 0x9E}},
 };
 
@@ -260,6 +261,12 @@ Config Config::parse(const std::string& text, std::vector<std::string>& warnings
             r.get("timeout_ms", c.timeoutMs, kMinTimeout, kMaxTimeout);
             r.get("misses_before_offline", c.misses, kMinMisses, kMaxMisses);
             r.get("always_on_top", c.alwaysOnTop);
+            r.get("ungrouped_collapsed", c.ungroupedCollapsed);
+            r.get("list_font", c.listFont);
+            r.get("list_font_size", c.listFontSize, 0, kMaxFontSize);
+            if (c.listFontSize) c.listFontSize = std::max(c.listFontSize, kMinFontSize);
+            r.get("list_font_bold", c.listFontBold);
+            r.get("list_font_italic", c.listFontItalic);
         }
     }
     for (auto& s : doc.sections) {
@@ -334,6 +341,11 @@ std::string Config::str(const char* eol) const {
     g.set("timeout_ms", std::to_string(timeoutMs));
     g.set("misses_before_offline", std::to_string(misses));
     g.set("always_on_top", yn(alwaysOnTop));
+    g.set("ungrouped_collapsed", yn(ungroupedCollapsed));
+    g.set("list_font", listFont);
+    g.set("list_font_size", std::to_string(listFontSize));
+    g.set("list_font_bold", yn(listFontBold));
+    g.set("list_font_italic", yn(listFontItalic));
     d.sections.push_back(g);
 
     IniSection w = window_;
@@ -526,6 +538,54 @@ void Config::normalize() {
         return groups.size();             // ungrouped last
     };
     std::stable_sort(hosts.begin(), hosts.end(), [&](const Host& a, const Host& b) { return rank(a) < rank(b); });
+}
+
+/**
+ * @brief Tests whether a group is folded.
+ *
+ * @param[in] name Group name, or an empty string for the ungrouped hosts.
+ * @return True if it is folded; false if it is not or if the group is unknown.
+ */
+bool Config::isCollapsed(const std::string& name) const {
+    if (name.empty()) return ungroupedCollapsed;
+    const Group* g = findGroup(name);
+    return g && g->collapsed;
+}
+
+/**
+ * @brief Folds or unfolds a group. Does nothing if the group is unknown.
+ *
+ * @param[in] name Group name, or an empty string for the ungrouped hosts.
+ * @param[in] collapsed True to fold.
+ */
+void Config::setCollapsed(const std::string& name, bool collapsed) {
+    if (name.empty()) ungroupedCollapsed = collapsed;
+    else if (Group* g = findGroup(name)) g->collapsed = collapsed;
+}
+
+/**
+ * @brief Folds or unfolds every group, including the ungrouped hosts.
+ *
+ * @param[in] collapsed True to fold.
+ */
+void Config::collapseAll(bool collapsed) {
+    ungroupedCollapsed = collapsed;
+    for (auto& g : groups) g.collapsed = collapsed;
+}
+
+/**
+ * @brief Makes the host list font larger or smaller, within kMinFontSize and kMaxFontSize.
+ *
+ * @param[in] steps Points to add; negative for a smaller font, 0 to return to the system size.
+ * @param[in] systemSize Size of the system font in points, the starting point if no size is set.
+ * @return True if the size changed.
+ */
+bool Config::zoomFont(int steps, int systemSize) {
+    const int now = listFontSize ? listFontSize : systemSize;
+    const int next = steps ? std::min(std::max(now + steps, kMinFontSize), kMaxFontSize) : 0;
+    const bool changed = steps ? next != now : listFontSize != 0;
+    if (changed) listFontSize = next;
+    return changed;
 }
 
 /**

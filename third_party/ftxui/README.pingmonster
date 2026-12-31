@@ -1,0 +1,3 @@
+FTXUI 7.0.3, https://github.com/ArthurSonzogni/FTXUI (tag v7.0.3, commit f921fad).
+Unmodified copy of the library sources without tests, examples and build files.
+To update: replace include/ and src/ with those of a newer release.

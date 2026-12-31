@@ -21,8 +21,8 @@ The Windows programs are single files with no DLLs to ship. On Linux, `sudo make
 ## Debian / Ubuntu package
 
 ```sh
-sudo apt install ./pingmonster_1.5.0_amd64.deb       # windowed program, with anything it needs
-sudo apt install ./pingmonster-cli_1.5.0_amd64.deb   # console program; does not need GTK
+sudo apt install ./pingmonster_1.6.0_amd64.deb       # windowed program, with anything it needs
+sudo apt install ./pingmonster-cli_1.6.0_amd64.deb   # console program; does not need GTK
 sudo apt remove pingmonster pingmonster-cli          # uninstall; your settings are kept
 ```
 
@@ -43,19 +43,21 @@ sudo apt remove pingmonster pingmonster-cli          # uninstall; your settings 
 
 ## Console program
 
-`pingmonster-cli` uses the same settings file as the windowed program and runs anywhere there is a terminal, including over SSH. On Windows it needs Windows 10 or later for the live screen.
+`pingmonster-cli` uses the same settings file as the windowed program and runs anywhere there is a terminal, including over SSH. On Windows, the text interface needs Windows 10 or later.
 
 ```sh
-pingmonster-cli                              # live status screen
+pingmonster-cli                              # text interface
 pingmonster-cli list                         # list hosts without pinging them
 pingmonster-cli check                        # ping every host once and print the results
 pingmonster-cli check "TV Boxes" 10.0.0.5    # only these groups, names or addresses
 pingmonster-cli scan 192.168.1.0/24 --add    # find hosts and add new ones to "Scanned"
 ```
 
-- **Live screen:** the arrow keys select, Enter folds a group or shows details, N pings, P pauses, T moves a host to or from the top, and Q quits. Press ? for all keys. Hosts and colors are edited in the settings file; changes load by themselves.
+- **Text interface:** it does what the windowed program does, except for the font and window options: live status, adding and editing hosts and groups, colors, timing, subnet scans, and opening and saving settings files.
+- **Keys:** M opens a menu with every command and its key, and ? shows help. The arrow keys select and Enter edits a host or folds a group. In a window, Tab moves to the next field, Space checks a box, Enter confirms and Esc closes.
+- **Mouse:** in terminals that support it, click to select, double-click to edit and right-click for the menu.
 - **Scripts:** add `--json` for output that programs can read. `check` exits with 0 if every host that is not paused is online, 1 if one is not, and 2 on an error. `check` and `list` never change the settings file.
-- **Another settings file:** `pingmonster-cli lab.ini` for the live screen, or `--config lab.ini` with any command.
+- **Another settings file:** `pingmonster-cli lab.ini` for the text interface, or `--config lab.ini` with any command.
 - **Colors** use the closest match that the terminal has. `--no-color` or the `NO_COLOR` variable turns them off.
 
 `pingmonster-cli --help` lists every option.
@@ -150,6 +152,7 @@ Most distributions let every user send pings. PingMonster also falls back to the
 - `core/`: settings, scheduling and ping, with no UI code
 - `win32/`, `gtk/`: the windowed programs
 - `cli/`: the console program
+- `third_party/ftxui/`: [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 7.0.3, the library behind the text interface. It is included, so there is nothing extra to install
 - `tests/`: tests
 - `Doxyfile`: settings for the code reference. `make docs` (needs `doxygen`) writes it to `build/docs/html/index.html` and reports anything left undocumented. It leaves out the GTK sources and anonymous namespaces.
 - `docs/`: extra pages for the code reference
@@ -157,4 +160,4 @@ Most distributions let every user send pings. PingMonster also falls back to the
 
 ## License
 
-MIT. See the `LICENSE` file.
+MIT. See the `LICENSE` file. The console program contains FTXUI, also under the MIT license; see `third_party/ftxui/LICENSE`. Include both files if you pass the program on.

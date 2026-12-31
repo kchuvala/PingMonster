@@ -14,25 +14,31 @@ ifeq ($(OS),Windows_NT)
   all: windows
   cli: build/windows/pingmonster-cli.exe
   WINCXX  ?= g++
+  WINAR   ?= ar
   WINDRES ?= windres
 else
   all: linux cli
   cli: build/linux/pingmonster-cli
   WINCXX  ?= x86_64-w64-mingw32-g++-posix
+  WINAR   ?= x86_64-w64-mingw32-ar
   WINDRES ?= x86_64-w64-mingw32-windres
 endif
 
 CORE := core/ini.cpp core/config.cpp core/probe.cpp core/monitor.cpp core/scan.cpp core/app.cpp
 L := build/linux
 W := build/windows
-CLI := cli/options.cpp cli/text.cpp cli/live.cpp
+CLI := cli/options.cpp cli/text.cpp cli/tui_main.cpp cli/tui_dialogs.cpp cli/tui_settings.cpp
+FTXUI := $(wildcard third_party/ftxui/src/ftxui/*/*.cpp)
+FTXUI_INC := -isystem third_party/ftxui/include
 LCORE := $(patsubst %.cpp,$(L)/%.o,$(CORE) core/ping_linux.cpp)
 WCORE := $(patsubst %.cpp,$(W)/%.o,$(CORE) core/ping_win.cpp)
 LAPP  := $(patsubst %.cpp,$(L)/%.o,$(wildcard gtk/*.cpp)) $(L)/gtk/resources.o
-LCLI  := $(patsubst %.cpp,$(L)/%.o,$(CLI) cli/term_linux.cpp)
-WCLI  := $(patsubst %.cpp,$(W)/%.o,$(CLI) cli/term_win.cpp)
+LCLI  := $(patsubst %.cpp,$(L)/%.o,$(CLI) cli/term_linux.cpp) $(L)/libftxui.a
+WCLI  := $(patsubst %.cpp,$(W)/%.o,$(CLI) cli/term_win.cpp) $(W)/libftxui.a
 WAPP  := $(patsubst %.cpp,$(W)/%.o,$(wildcard win32/*.cpp)) $(W)/win32/rc.o
 WINFLAGS := -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 -DWINVER=0x0601
+# The console program needs Windows 10 for its escape sequences.
+WINCLI   := -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 WINLIBS  := -static -lws2_32 -liphlpapi -lcomctl32 -lcomdlg32 -lgdi32 -lshell32
 
 .PHONY: all linux windows cli install-cli test deb docs check-gtk clean install uninstall
@@ -44,10 +50,10 @@ $(L)/pingmonster: $(LAPP) $(LCORE)
 $(W)/PingMonster.exe: $(WAPP) $(WCORE)
 	$(WINCXX) -mwindows -s $(LDFLAGS) $^ -o $@ $(WINLIBS)
 
-$(L)/pingmonster-cli: $(L)/cli/main_cli.o $(LCLI) $(LCORE)
-	$(CXX) $(LDFLAGS) $^ -o $@ -pthread
-$(W)/pingmonster-cli.exe: $(W)/cli/main_cli.o $(WCLI) $(WCORE)
-	$(WINCXX) -mconsole -s $(LDFLAGS) $^ -o $@ -static -lws2_32 -liphlpapi -lshell32
+$(L)/pingmonster-cli: $(L)/cli/main_cli.o $(LCORE) $(LCLI)
+	$(CXX) $(LDFLAGS) $(filter-out %.a,$^) $(L)/libftxui.a -o $@ -pthread
+$(W)/pingmonster-cli.exe: $(W)/cli/main_cli.o $(WCORE) $(WCLI)
+	$(WINCXX) -mconsole -s $(LDFLAGS) $(filter-out %.a,$^) $(W)/libftxui.a -o $@ -static -lws2_32 -liphlpapi -lshell32
 
 # Stop early with a useful message if the GTK 3 development files are missing.
 check-gtk:
@@ -66,6 +72,29 @@ $(L)/gtk/resources.o: res/pingmonster.gresource.xml $(wildcard res/icons/*.png)
 $(L)/gtk/%.o: gtk/%.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(WARN) $(CXXFLAGS) $(shell pkg-config --cflags gtk+-3.0) -c $< -o $@
+# FTXUI, the library behind the text interface. It is not our code, so its warnings are off.
+$(L)/third_party/%.o: third_party/%.cpp
+	@mkdir -p $(@D)
+	$(CXX) -std=c++17 -w -MMD -MP $(CXXFLAGS) $(FTXUI_INC) -Ithird_party/ftxui/src -pthread -c $< -o $@
+$(W)/third_party/%.o: third_party/%.cpp
+	@mkdir -p $(@D)
+	$(WINCXX) -std=c++17 -w -MMD -MP $(CXXFLAGS) $(FTXUI_INC) -Ithird_party/ftxui/src $(WINCLI) -c $< -o $@
+$(L)/libftxui.a: $(patsubst %.cpp,$(L)/%.o,$(FTXUI))
+	rm -f $@ && $(AR) rcs $@ $^
+$(W)/libftxui.a: $(patsubst %.cpp,$(W)/%.o,$(FTXUI))
+	rm -f $@ && $(WINAR) rcs $@ $^
+$(L)/cli/%.o: cli/%.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(WARN) $(CXXFLAGS) $(FTXUI_INC) -pthread -c $< -o $@
+$(W)/cli/%.o: cli/%.cpp
+	@mkdir -p $(@D)
+	$(WINCXX) $(WARN) $(CXXFLAGS) $(FTXUI_INC) $(WINCLI) -c $< -o $@
+$(L)/tests/test_cli.o: tests/test_cli.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(WARN) $(CXXFLAGS) $(FTXUI_INC) -pthread -c $< -o $@
+$(W)/tests/test_cli.o: tests/test_cli.cpp
+	@mkdir -p $(@D)
+	$(WINCXX) $(WARN) $(CXXFLAGS) $(FTXUI_INC) $(WINCLI) -c $< -o $@
 $(L)/%.o: %.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(WARN) $(CXXFLAGS) -pthread -c $< -o $@
@@ -90,9 +119,9 @@ $(L)/test_core: $(L)/tests/test_core.o $(LCORE)
 $(W)/test_core.exe: $(W)/tests/test_core.o $(WCORE)
 	$(WINCXX) $^ -o $@ $(WINLIBS)
 
-$(L)/test_cli: $(L)/tests/test_cli.o $(LCLI) $(LCORE)
+$(L)/test_cli: $(L)/tests/test_cli.o $(LCORE) $(LCLI)
 	$(CXX) $^ -o $@ -pthread
-$(W)/test_cli.exe: $(W)/tests/test_cli.o $(WCLI) $(WCORE)
+$(W)/test_cli.exe: $(W)/tests/test_cli.o $(WCORE) $(WCLI)
 	$(WINCXX) $^ -o $@ $(WINLIBS)
 
 PREFIX ?= /usr/local

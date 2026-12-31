@@ -2,7 +2,7 @@
  * @file cli/main_cli.cpp
  * @brief PingMonster for the console: program entry point and the list, check and scan commands.
  */
-#include "cli.h"
+#include "tui.h"
 #include "../core/version.h"
 #include <algorithm>
 #include <chrono>
@@ -260,7 +260,7 @@ int main(int argc, char** argv) {
     Style style = terminalStyle();
     if (!o.color) style.color = ColorMode::None;
     const bool live = o.command == Command::Live, scan = o.command == Command::Scan;
-    if (live && !canRunLive()) return fail("The live screen needs a terminal. Use \"list\" or \"check\" to print to a file or another program.");
+    if (live && !canRunLive()) return fail("The text interface needs a terminal. Use \"list\" or \"check\" to print to a file or another program.");
     if (!live && !isTerminal(Stream::Out)) { style.color = ColorMode::None; style.unicode = true; }
     Subnet net;
     if (scan) { const std::string why = parseSubnet(o.subnet, net); if (!why.empty()) return fail(why); }
@@ -275,7 +275,7 @@ int main(int argc, char** argv) {
     app.pauseAll = !live && !scan;         // "list" and "check" select hosts before any are pinged
     std::vector<std::string> warnings;
     if (exists || live || o.add) warnings = app.open(file);
-    if (live) return runLive(app, warnings, style);
+    if (live) return runTui(app, warnings, style);
     for (auto& w : warnings) std::fprintf(stderr, "pingmonster-cli: %s\n", clean(w).c_str());
     if (!app.readable()) return kFailed;
     if (scan) return runScan(app, o, net, style);

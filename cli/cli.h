@@ -1,6 +1,6 @@
 /**
  * @file cli/cli.h
- * @brief Parts of the console program: options, text output, the live view and the terminal.
+ * @brief Parts of the console program: options, text output and the terminal.
  */
 #pragma once
 #include "../core/app.h"
@@ -13,7 +13,7 @@ namespace pm {
 
 /** @brief What the console program was asked to do. */
 enum class Command {
-    Live,                                  ///< Show a status screen that updates itself.
+    Live,                                  ///< Show the text interface.
     List,                                  ///< Print the hosts without pinging them.
     Check,                                 ///< Ping hosts once and print the results.
     Scan                                   ///< Scan a subnet and print the hosts found.
@@ -58,73 +58,7 @@ std::string paint(Color background, ColorMode mode);
 std::string jsonText(const std::string& s);
 extern const char* const kReset;           ///< Escape sequence that ends all colors and effects.
 
-// ---- live view ----------------------------------------------------------------
-
-/** @brief State of the live view that is not part of the settings. */
-struct LiveState {
-    int selected = 0;                      ///< Selected item: first the tiles, then the rows.
-    int top = 0;                           ///< First list row on screen.
-    int page = 1;                          ///< Number of list rows on screen; set by renderFrame().
-    int columns = 1;                       ///< Number of tile columns; set by renderFrame().
-    std::string title;                     ///< Name of the settings file.
-    std::string message;                   ///< Message shown in place of the key help.
-    bool paused = false;                   ///< True while all pinging is paused.
-};
-std::vector<std::string> renderFrame(const View& v, const Config& cfg, LiveState& s, int width, int height, const Style& style);
-std::vector<std::string> renderHelp(int width, int height, const Style& style);
-int runLive(App& app, const std::vector<std::string>& warnings, const Style& style);
-
 // ---- terminal -----------------------------------------------------------------
-
-/** @brief Keys that do not produce a character. Other keys are reported as their character. */
-enum Key {
-    KeyNone = 0,                           ///< No key was pressed in time.
-    KeyEnter = 13,                         ///< Enter.
-    KeyEscape = 27,                        ///< Escape.
-    KeyUp = 0x110000,                      ///< Arrow up.
-    KeyDown,                               ///< Arrow down.
-    KeyLeft,                               ///< Arrow left.
-    KeyRight,                              ///< Arrow right.
-    KeyPageUp,                             ///< Page up.
-    KeyPageDown,                           ///< Page down.
-    KeyHome,                               ///< Home.
-    KeyEnd,                                ///< End.
-    KeyF5,                                 ///< F5.
-    KeyOther,                              ///< A key without a use here.
-    KeyQuit                                ///< Ctrl+C, or the terminal is closing.
-};
-
-/** @brief Takes over the terminal for the live view and restores it when destroyed. */
-class Terminal {
-public:
-    /** @brief Switches to a separate screen and to reading single keys. */
-    Terminal();
-    /** @brief Restores the screen and the terminal settings. */
-    ~Terminal();
-    Terminal(const Terminal&) = delete;
-    Terminal& operator=(const Terminal&) = delete;
-
-    /**
-     * @brief Gets the size of the terminal.
-     *
-     * @param[out] width Number of columns.
-     * @param[out] height Number of lines.
-     */
-    void size(int& width, int& height) const;
-    /**
-     * @brief Waits for a key.
-     *
-     * @param[in] waitMs Longest time to wait, in milliseconds.
-     * @return A character or a value of Key; KeyNone if no key was pressed in time.
-     */
-    int key(int waitMs);
-    /**
-     * @brief Writes text to the terminal at once.
-     *
-     * @param[in] s Text and escape sequences in UTF-8.
-     */
-    void write(const std::string& s);
-};
 
 /** @brief Output stream of the program. */
 enum class Stream {
@@ -139,7 +73,7 @@ enum class Stream {
  */
 bool isTerminal(Stream s);
 /**
- * @brief Tests whether the live view can run here.
+ * @brief Tests whether the text interface can run here.
  *
  * @return True if input and output are a terminal that understands escape sequences.
  */

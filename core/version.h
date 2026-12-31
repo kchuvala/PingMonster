@@ -1,0 +1,11 @@
+/**
+ * @file core/version.h
+ * @brief Version number shown by the programs.
+ */
+#pragma once
+
+namespace pm {
+
+constexpr const char* kVersion = "1.5.0";  ///< Program version.
+
+} // namespace pm

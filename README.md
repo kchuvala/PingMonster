@@ -2,29 +2,31 @@
 
 # PingMonster
 
-Watches a list of hosts by pinging each one on its own schedule. Windows (Win32) and Linux (GTK 3), sharing one C++17 core.
+Watches a list of hosts by pinging each one on its own schedule. Windows (Win32) and Linux (GTK 3), plus a console program for both, sharing one C++17 core.
 
 ## Build
 
 | Where | Install | Command | Result |
 |---|---|---|---|
-| Windows, MSYS2 UCRT64 or MINGW64 shell | `pacman -S make $MINGW_PACKAGE_PREFIX-gcc` | `make` | `build/windows/PingMonster.exe` |
-| Debian / Ubuntu | `sudo apt install build-essential pkg-config libgtk-3-dev` | `make` | `build/linux/pingmonster` |
-| Fedora | `sudo dnf install gcc-c++ make pkgconf gtk3-devel` | `make` | `build/linux/pingmonster` |
-| Linux, building for Windows | `sudo apt install g++-mingw-w64-x86-64` | `make windows` | `build/windows/PingMonster.exe` |
+| Windows, MSYS2 UCRT64 or MINGW64 shell | `pacman -S make $MINGW_PACKAGE_PREFIX-gcc` | `make` | `build/windows/PingMonster.exe`, `pingmonster-cli.exe` |
+| Debian / Ubuntu | `sudo apt install build-essential pkg-config libgtk-3-dev` | `make` | `build/linux/pingmonster`, `pingmonster-cli` |
+| Fedora | `sudo dnf install gcc-c++ make pkgconf gtk3-devel` | `make` | `build/linux/pingmonster`, `pingmonster-cli` |
+| Linux, console program only | `sudo apt install build-essential` | `make cli` | `build/linux/pingmonster-cli` |
+| Linux, building for Windows | `sudo apt install g++-mingw-w64-x86-64` | `make windows` | `build/windows/PingMonster.exe`, `pingmonster-cli.exe` |
 
 In WSL2, follow the Debian / Ubuntu row. Showing the window needs WSLg, which is part of current WSL versions (`wsl --update` in Windows installs it).
 
-The Windows program is one file with no DLLs to ship. On Linux, `sudo make install` adds it to the applications menu. `make test` runs the core tests; some of them need a working network.
+The Windows programs are single files with no DLLs to ship. On Linux, `sudo make install` adds the windowed program to the applications menu, and `sudo make install-cli` installs the console program. `make test` runs the tests; some of them need a working network.
 
 ## Debian / Ubuntu package
 
 ```sh
-sudo apt install ./pingmonster_1.4.0_amd64.deb    # install, with anything it needs
-sudo apt remove pingmonster                       # uninstall; your settings are kept
+sudo apt install ./pingmonster_1.5.0_amd64.deb       # windowed program, with anything it needs
+sudo apt install ./pingmonster-cli_1.5.0_amd64.deb   # console program; does not need GTK
+sudo apt remove pingmonster pingmonster-cli          # uninstall; your settings are kept
 ```
 
-`make deb` rebuilds the package into `build/` for the system it runs on (needs `dpkg-dev`).
+`make deb` rebuilds both packages into `build/` for the system it runs on (needs `dpkg-dev`).
 
 ## Use
 
@@ -38,6 +40,25 @@ sudo apt remove pingmonster                       # uninstall; your settings are
 - **Expand all groups** and **Collapse all groups** are in the View menu and in every right-click menu.
 - **Font size:** hold Ctrl and turn the mouse wheel, or press + and -. Ctrl+0 returns to the system size. Sizes go from 6 to 32 points. Choose the font itself in Settings, on the General tab. The tiles follow the list font but shrink again if they would not fit.
 - F5 pings everything now. Ctrl+comma opens Settings.
+
+## Console program
+
+`pingmonster-cli` uses the same settings file as the windowed program and runs anywhere there is a terminal, including over SSH. On Windows it needs Windows 10 or later for the live screen.
+
+```sh
+pingmonster-cli                              # live status screen
+pingmonster-cli list                         # list hosts without pinging them
+pingmonster-cli check                        # ping every host once and print the results
+pingmonster-cli check "TV Boxes" 10.0.0.5    # only these groups, names or addresses
+pingmonster-cli scan 192.168.1.0/24 --add    # find hosts and add new ones to "Scanned"
+```
+
+- **Live screen:** the arrow keys select, Enter folds a group or shows details, N pings, P pauses, T moves a host to or from the top, and Q quits. Press ? for all keys. Hosts and colors are edited in the settings file; changes load by themselves.
+- **Scripts:** add `--json` for output that programs can read. `check` exits with 0 if every host that is not paused is online, 1 if one is not, and 2 on an error. `check` and `list` never change the settings file.
+- **Another settings file:** `pingmonster-cli lab.ini` for the live screen, or `--config lab.ini` with any command.
+- **Colors** use the closest match that the terminal has. `--no-color` or the `NO_COLOR` variable turns them off.
+
+`pingmonster-cli --help` lists every option.
 
 ## Scanning a subnet
 
@@ -122,13 +143,14 @@ Numbers in `[Host N]` and `[Group N]` are reassigned on save, so you can add a s
 
 ## Linux: "This account may not send pings"
 
-Most distributions let every user send pings. PingMonster also falls back to the system `ping` command. If both fail, run `sudo setcap cap_net_raw+ep /usr/local/bin/pingmonster`, or use `/usr/bin/pingmonster` if you installed the .deb.
+Most distributions let every user send pings. PingMonster also falls back to the system `ping` command. If both fail, run `sudo setcap cap_net_raw+ep /usr/local/bin/pingmonster`, or use `/usr/bin/pingmonster` if you installed the .deb. Do the same for `pingmonster-cli` if you use it.
 
 ## Source
 
 - `core/`: settings, scheduling and ping, with no UI code
-- `win32/`, `gtk/`: the two front ends
-- `tests/`: core tests
+- `win32/`, `gtk/`: the windowed programs
+- `cli/`: the console program
+- `tests/`: tests
 - `Doxyfile`: settings for the code reference. `make docs` (needs `doxygen`) writes it to `build/docs/html/index.html` and reports anything left undocumented. It leaves out the GTK sources and anonymous namespaces.
 - `docs/`: extra pages for the code reference
 - `res/`: icons and logo. `pingmonster.svg` is the icon, `pingmonster-small.svg` the simpler drawing used up to 32 pixels, and `pingmonster-logo.svg` and `pingmonster-logo-dark.svg` the logo for light and dark backgrounds.

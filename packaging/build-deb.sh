@@ -1,39 +1,52 @@
 #!/bin/sh
-# Builds build/pingmonster_VERSION_ARCH.deb. Run through "make deb".
+# Builds two packages in build/: pingmonster (GTK) and pingmonster-cli (console, no GTK).
+# Run through "make deb".
 set -eu
-VERSION=${VERSION:-1.4.0}
+VERSION=${VERSION:-$(sed -n 's/.*kVersion = "\(.*\)".*/\1/p' core/version.h)}
 ARCH=$(dpkg --print-architecture)
 WORK=build/deb
-ROOT=$WORK/pingmonster
 umask 022
 rm -rf "$WORK"
-mkdir -p "$ROOT/DEBIAN" "$WORK/debian"
-make install PREFIX=/usr DESTDIR="$ROOT"
-strip --strip-unneeded "$ROOT/usr/bin/pingmonster"
-install -Dm644 README.md "$ROOT/usr/share/doc/pingmonster/README.md"
-install -Dm644 LICENSE "$ROOT/usr/share/doc/pingmonster/copyright"
+mkdir -p "$WORK/debian"
 
-# Work out the library dependencies from the program itself.
-printf 'Source: pingmonster\n\nPackage: pingmonster\nArchitecture: any\n' > "$WORK/debian/control"
-DEPS=$(cd "$WORK" && dpkg-shlibdeps -O pingmonster/usr/bin/pingmonster | sed -n 's/^shlibs:Depends=//p')
-[ -n "$DEPS" ]
-# Newer releases renamed the GTK packages with a t64 suffix; accept either name.
-DEPS=$(printf '%s' "$DEPS" | sed -E 's/(^|, )([a-z0-9.+-]+)t64( \([^)]*\))?/\1\2t64\3 | \2\3/g')
+# package NAME INSTALL-TARGET SUMMARY < DESCRIPTION
+package() {
+  root=$WORK/$1
+  mkdir -p "$root/DEBIAN"
+  make "$2" PREFIX=/usr DESTDIR="$root"
+  strip --strip-unneeded "$root/usr/bin/$1"
+  install -Dm644 README.md "$root/usr/share/doc/$1/README.md"
+  install -Dm644 LICENSE "$root/usr/share/doc/$1/copyright"
 
-cat > "$ROOT/DEBIAN/control" <<EOF
-Package: pingmonster
-Version: $VERSION
-Architecture: $ARCH
-Maintainer: ${MAINTAINER:-PingMonster <pingmonster@localhost>}
-Installed-Size: $(du -sk "$ROOT/usr" | cut -f1)
-Depends: $DEPS
-Recommends: iputils-ping
-Section: net
-Priority: optional
-Description: Monitor which hosts on your network are online
+  # Work out the library dependencies from the program itself.
+  printf 'Source: pingmonster\n\nPackage: %s\nArchitecture: any\n' "$1" > "$WORK/debian/control"
+  deps=$(cd "$WORK" && dpkg-shlibdeps -O "$1/usr/bin/$1" | sed -n 's/^shlibs:Depends=//p')
+  [ -n "$deps" ]
+  # Newer releases renamed the GTK packages with a t64 suffix; accept either name.
+  deps=$(printf '%s' "$deps" | sed -E 's/(^|, )([a-z0-9.+-]+)t64( \([^)]*\))?/\1\2t64\3 | \2\3/g')
+  {
+    echo "Package: $1"
+    echo "Version: $VERSION"
+    echo "Architecture: $ARCH"
+    echo "Maintainer: ${MAINTAINER:-PingMonster <pingmonster@localhost>}"
+    echo "Installed-Size: $(du -sk "$root/usr" | cut -f1)"
+    echo "Depends: $deps"
+    echo "Recommends: iputils-ping"
+    echo "Section: net"
+    echo "Priority: optional"
+    echo "Description: $3"
+    cat
+  } > "$root/DEBIAN/control"
+  (cd "$root" && find usr -type f -exec md5sum {} + > DEBIAN/md5sums)
+  dpkg-deb --root-owner-group --build "$root" "build/$1_${VERSION}_${ARCH}.deb"
+}
+
+package pingmonster install "Monitor which hosts on your network are online" <<EOF
  PingMonster pings a list of hosts, each at its own interval, and shows
  their state in colors you choose. Hosts can be grouped, paused, or kept
  always visible above a scrolling list.
 EOF
-(cd "$ROOT" && find usr -type f -exec md5sum {} + > DEBIAN/md5sums)
-dpkg-deb --root-owner-group --build "$ROOT" "build/pingmonster_${VERSION}_${ARCH}.deb"
+package pingmonster-cli install-cli "Monitor which hosts are online, in a terminal" <<EOF
+ The console version of PingMonster, with a live status screen and commands
+ for scripts. It uses the same settings file and does not need a display.
+EOF

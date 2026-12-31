@@ -3,7 +3,7 @@
 
 # Project
 PROJECT_NAME           = PingMonster
-PROJECT_NUMBER         = 1.4.0
+PROJECT_NUMBER         = 1.5.0
 PROJECT_BRIEF          = "Monitors which hosts on your network are online"
 PROJECT_LOGO           = res/icons/pingmonster-64.png
 OUTPUT_DIRECTORY       = build/docs
@@ -13,7 +13,7 @@ TAB_SIZE               = 4
 
 # Input
 # The GTK front end (gtk/) is left out on purpose.
-INPUT                  = README.md docs core win32 tests
+INPUT                  = README.md docs core win32 cli tests
 FILE_PATTERNS          = *.h *.cpp *.md *.dox
 # Lets docs/license.dox include the LICENSE file
 EXAMPLE_PATH           = .

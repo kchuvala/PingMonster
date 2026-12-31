@@ -81,6 +81,13 @@ public:
      */
     const std::filesystem::path& file() const { return file_; }
 
+    /**
+     * @brief Tests whether the settings file could be read.
+     *
+     * @return False if it could not, in which case it is never written either.
+     */
+    bool readable() const { return !readOnly_; }
+
     std::string openOther(const std::filesystem::path& file, std::vector<std::string>& warnings);
     std::string saveAs(const std::filesystem::path& file);
     std::string title() const;

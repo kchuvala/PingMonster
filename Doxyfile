@@ -18,7 +18,7 @@ FILE_PATTERNS          = *.h *.cpp *.md *.dox
 # Lets docs/license.dox include the LICENSE file
 EXAMPLE_PATH           = .
 EXAMPLE_PATTERNS       = LICENSE
-IMAGE_PATH             = . docs
+IMAGE_PATH             = docs/images res
 RECURSIVE              = YES
 USE_MDFILE_AS_MAINPAGE = README.md
 MARKDOWN_ID_STYLE      = GITHUB

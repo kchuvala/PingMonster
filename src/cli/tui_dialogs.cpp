@@ -689,6 +689,8 @@ private:
         stopped_ = false;
         scanner_.start(net, ui.app.cfg.arpCheck);
         state_ = scanner_.progress();
+        state_.running = true;             // even if it is over already, so that tick() still handles the results
+        fresh_ = 0;
         focus(scan_);
         swap(scan_, stop_);
     }

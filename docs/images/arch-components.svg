@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 690" width="720" height="690" role="img">
+<title>PingMonster threads and components</title>
+<desc>The front ends call App on the UI thread. App exchanges data with the background threads only through three objects that have a mutex each. The background threads call the network functions of the platform.</desc>
+<style>text{font-family:"Segoe UI",Helvetica,Arial,sans-serif;text-anchor:middle}
+.h{font-size:14px;font-weight:600}.s{font-size:12px}.l{text-anchor:start}
+.ui rect{fill:#EEEDFE;stroke:#534AB7}.ui .h{fill:#3C3489}.ui .s{fill:#534AB7}
+.bg rect{fill:#E1F5EE;stroke:#0F6E56}.bg .h{fill:#085041}.bg .s{fill:#0F6E56}
+.d rect{fill:#EFEFEF;stroke:#5E5E5E}.d .h{fill:#2C2C2C}.d .s{fill:#5E5E5E}
+.n{fill:#2C2C2C}.zone{fill:none;stroke:#878787;stroke-dasharray:5 4}.a{fill:none;stroke:#5E5E5E;stroke-width:1.5}</style>
+<defs><marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5E5E5E"/></marker></defs>
+<rect width="720" height="690" rx="8" fill="#FFFFFF"/>
+<rect class="zone" x="20" y="20" width="680" height="276" rx="10"/><text class="h n l" x="36" y="42">UI thread</text>
+<g class="ui"><rect x="40" y="56" width="151" height="52" rx="6"/><text class="h" x="115.5" y="78">Linux window</text><text class="s" x="115.5" y="96">GTK main loop</text></g>
+<path class="a" d="M115.5 108V136" marker-end="url(#e)"/>
+<g class="ui"><rect x="203" y="56" width="151" height="52" rx="6"/><text class="h" x="278.5" y="78">Windows app</text><text class="s" x="278.5" y="96">Message loop</text></g>
+<path class="a" d="M278.5 108V136" marker-end="url(#e)"/>
+<g class="ui"><rect x="366" y="56" width="151" height="52" rx="6"/><text class="h" x="441.5" y="78">Text interface</text><text class="s" x="441.5" y="96">FTXUI loop</text></g>
+<path class="a" d="M441.5 108V136" marker-end="url(#e)"/>
+<g class="ui"><rect x="529" y="56" width="151" height="52" rx="6"/><text class="h" x="604.5" y="78">Commands</text><text class="s" x="604.5" y="96">Run once, then exit</text></g>
+<path class="a" d="M604.5 108V136" marker-end="url(#e)"/>
+<g class="ui"><rect x="40" y="138" width="640" height="52" rx="6"/><text class="h" x="360" y="160">App</text><text class="s" x="360" y="178">Shared logic: settings file, monitoring, and what to show</text></g>
+<path class="a" d="M195 190V218" marker-end="url(#e)"/>
+<path class="a" d="M525 190V218" marker-end="url(#e)"/>
+<g class="d"><rect x="40" y="220" width="310" height="52" rx="6"/><text class="h" x="195" y="242">Config: options, groups, hosts</text><text class="s" x="195" y="260">Stored in PingMonster.ini</text></g>
+<g class="d"><rect x="370" y="220" width="310" height="52" rx="6"/><text class="h" x="525" y="242">View: tiles, rows, summary</text><text class="s" x="525" y="260">What the front ends draw</text></g>
+<text class="h n l" x="40" y="334">Shared data, each with its own mutex</text>
+<g class="d"><rect x="40" y="362" width="200" height="52" rx="6"/><text class="h" x="140" y="384">Monitor::Shared</text><text class="s" x="140" y="402">Schedule and results</text></g>
+<g class="d"><rect x="260" y="362" width="200" height="52" rx="6"/><text class="h" x="360" y="384">Log</text><text class="s" x="360" y="402">Appends to the log file</text></g>
+<g class="d"><rect x="480" y="362" width="200" height="52" rx="6"/><text class="h" x="580" y="384">Scanner::Shared</text><text class="s" x="580" y="402">Hosts found so far</text></g>
+<path class="a" d="M30 300V388H38" marker-start="url(#e)" marker-end="url(#e)"/>
+<path class="a" d="M360 298V360" marker-end="url(#e)"/>
+<path class="a" d="M580 300V360" marker-start="url(#e)" marker-end="url(#e)"/>
+<rect class="zone" x="20" y="466" width="680" height="104" rx="10"/><text class="h n l" x="36" y="488">Background threads</text>
+<path class="a" d="M190 500V416" marker-start="url(#e)" marker-end="url(#e)"/>
+<path class="a" d="M310 500V416" marker-end="url(#e)"/>
+<path class="a" d="M580 500V416" marker-start="url(#e)" marker-end="url(#e)"/>
+<g class="bg"><rect x="40" y="502" width="310" height="52" rx="6"/><text class="h" x="195" y="524">Ping workers</text><text class="s" x="195" y="542">Up to 32 threads</text></g>
+<g class="bg"><rect x="370" y="502" width="310" height="52" rx="6"/><text class="h" x="525" y="524">Scan workers</text><text class="s" x="525" y="542">Up to 64 threads</text></g>
+<path class="a" d="M195 554V612" marker-end="url(#e)"/>
+<path class="a" d="M525 554V612" marker-end="url(#e)"/>
+<g class="d"><rect x="40" y="614" width="640" height="52" rx="6"/><text class="h" x="360" y="636">Ping, ARP, TCP and DNS</text><text class="s" x="360" y="654">ping_linux.cpp or ping_win.cpp, and probe.cpp</text></g>
+</svg>

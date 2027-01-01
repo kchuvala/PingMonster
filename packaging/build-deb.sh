@@ -17,6 +17,9 @@ package() {
   strip --strip-unneeded "$root/usr/bin/$1"
   install -Dm644 README.md "$root/usr/share/doc/$1/README.md"
   install -Dm644 LICENSE "$root/usr/share/doc/$1/copyright"
+  if [ "$1" = pingmonster-cli ]; then
+    { printf '\n\nThis program contains FTXUI, https://github.com/ArthurSonzogni/FTXUI:\n\n'; cat third_party/ftxui/LICENSE; } >> "$root/usr/share/doc/$1/copyright"
+  fi
 
   # Work out the library dependencies from the program itself.
   printf 'Source: pingmonster\n\nPackage: %s\nArchitecture: any\n' "$1" > "$WORK/debian/control"
@@ -47,6 +50,6 @@ package pingmonster install "Monitor which hosts on your network are online" <<E
  always visible above a scrolling list.
 EOF
 package pingmonster-cli install-cli "Monitor which hosts are online, in a terminal" <<EOF
- The console version of PingMonster, with a live status screen and commands
+ The console version of PingMonster, with a full text interface and commands
  for scripts. It uses the same settings file and does not need a display.
 EOF

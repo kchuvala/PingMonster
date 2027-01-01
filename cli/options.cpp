@@ -10,7 +10,7 @@ const char* const kCliUsage =
     "PingMonster for the console\n"
     "\n"
     "Usage:\n"
-    "  pingmonster-cli [FILE.ini]             Live status screen (press ? for its keys)\n"
+    "  pingmonster-cli [FILE.ini]             Text interface (press M for the menu, ? for help)\n"
     "  pingmonster-cli list [NAME...]         List hosts without pinging them\n"
     "  pingmonster-cli check [NAME...]        Ping hosts once and print the results\n"
     "  pingmonster-cli scan SUBNET [--add]    Find hosts, for example in 192.168.1.0/24\n"

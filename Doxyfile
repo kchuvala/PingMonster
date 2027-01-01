@@ -12,8 +12,8 @@ STRIP_FROM_PATH        = .
 TAB_SIZE               = 4
 
 # Input
-# The GTK front end (gtk/) is left out on purpose.
-INPUT                  = README.md docs core win32 cli tests
+# The GTK front end (src/gtk/) is left out on purpose.
+INPUT                  = README.md docs src/core src/win32 src/cli src/tests
 FILE_PATTERNS          = *.h *.cpp *.md *.dox
 # Lets docs/license.dox include the LICENSE file
 EXAMPLE_PATH           = .

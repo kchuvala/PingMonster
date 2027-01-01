@@ -186,11 +186,11 @@ Most Linux distributions allow all users to send pings, but this can and is rest
 
 ## Source Folder Content
 
-- `core/`: settings, scheduling and ping, with no UI code
-- `win32/`, `gtk/`: the windowed programs
-- `cli/`: the console program
-- `third_party/ftxui/`: [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 7.0.3, the library behind the text interface. It is included, so there is nothing extra to install
-- `tests/`: tests
+- `src/core/`: settings, scheduling and ping, with no UI code
+- `src/win32/`, `src/gtk/`: the windowed programs
+- `src/cli/`: the console program
+- `src/third_party/ftxui/`: [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 7.0.3, the library behind the text interface. It is included, so there is nothing extra to install
+- `src/tests/`: tests
 - `Doxyfile`: settings for the code reference. `make docs` (needs `doxygen`) writes it to `build/docs/html/index.html` and reports anything left undocumented. It leaves out the GTK sources and anonymous namespaces.
 - `docs/`: extra pages for the code reference
 - `res/`: icons and logo. `pingmonster.svg` is the icon, `pingmonster-small.svg` the simpler drawing used up to 32 pixels, and `pingmonster-logo.svg` and `pingmonster-logo-dark.svg` the logo for light and dark backgrounds.
@@ -198,5 +198,5 @@ Most Linux distributions allow all users to send pings, but this can and is rest
 ## License
 
 PingMonster is released under the MIT license. See the `LICENSE` file in the project's root folder. 
-The console program contains FTXUI, also under the MIT license; see `third_party/ftxui/LICENSE`. 
+The console program contains FTXUI, also under the MIT license; see `src/third_party/ftxui/LICENSE`. 
 Include both files if you pass the program on.

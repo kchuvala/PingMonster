@@ -2,7 +2,7 @@
 # Builds two packages in build/: pingmonster (GTK) and pingmonster-cli (console, no GTK).
 # Run through "make deb".
 set -eu
-VERSION=${VERSION:-$(sed -n 's/.*kVersion = "\(.*\)".*/\1/p' core/version.h)}
+VERSION=${VERSION:-$(sed -n 's/.*kVersion = "\(.*\)".*/\1/p' src/core/version.h)}
 ARCH=$(dpkg --print-architecture)
 WORK=build/deb
 umask 022
@@ -18,7 +18,7 @@ package() {
   install -Dm644 README.md "$root/usr/share/doc/$1/README.md"
   install -Dm644 LICENSE "$root/usr/share/doc/$1/copyright"
   if [ "$1" = pingmonster-cli ]; then
-    { printf '\n\nThis program contains FTXUI, https://github.com/ArthurSonzogni/FTXUI:\n\n'; cat third_party/ftxui/LICENSE; } >> "$root/usr/share/doc/$1/copyright"
+    { printf '\n\nThis program contains FTXUI, https://github.com/ArthurSonzogni/FTXUI:\n\n'; cat src/third_party/ftxui/LICENSE; } >> "$root/usr/share/doc/$1/copyright"
   fi
 
   # Work out the library dependencies from the program itself.

@@ -1,5 +1,7 @@
+/archive/
 /build/
 /bin/
+/docs/
 *.ini.bak
 *.ini.tmp
 *~

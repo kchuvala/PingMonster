@@ -151,9 +151,9 @@ _You can edit the .ini while PingMonster is running_; changes will be loaded onc
 ```ini
 [General]
 default_interval = 360
-timeout_ms = 3000
+timeout_ms = 2000
 arp_check = yes
-misses_before_offline = 3
+misses_before_offline = 2
 always_on_top = no
 list_font = DejaVu Sans
 list_font_size = 12

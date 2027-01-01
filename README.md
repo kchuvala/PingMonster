@@ -84,7 +84,7 @@ Be a good cybercitizen; scan only networks that you are allowed to scan!  PingMo
 - `src/third_party/ftxui/`: [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 7.0.3, the library behind the text interface. It is included, so there is nothing extra to install
 - `src/tests/`: tests
 - `Doxyfile`: settings for the code reference. `make docs` (needs `doxygen`) writes it to `build/docs/html/index.html` and reports anything left undocumented. It leaves out the GTK sources and anonymous namespaces.
-- `docs/`: the [User's Guide](docs/users-guide.md) with its screenshots, and extra pages for the code reference
+- `docs/`: the [User's Guide](docs/users-guide.md) with its screenshots, [Design and Architecture](docs/architecture.md) with diagrams of the threads, event loops and main structures, and extra pages for the code reference
 - `res/`: icons and logo. `pingmonster.svg` is the icon, `pingmonster-small.svg` the simpler drawing used up to 32 pixels, and `pingmonster-logo.svg` and `pingmonster-logo-dark.svg` the logo for light and dark backgrounds.
 
 ## License

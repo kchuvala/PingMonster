@@ -64,9 +64,13 @@ Changes are saved as you make them.
 
 ## The main window
 
-![Main window with three tiles at the top and the other hosts in groups below](images/main-window.png)
+On Windows:
 
-<!-- Screenshot to add: the same window on Windows, as images/main-window-windows.png -->
+![Main window on Windows, with three tiles at the top and the other hosts in groups below](images/main-window-windows.png)
+
+On Linux:
+
+![Main window on Linux, with the same parts](images/main-window.png)
 
 From top to bottom:
 

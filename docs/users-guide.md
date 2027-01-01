@@ -186,9 +186,13 @@ Choose a color for each state. PingMonster picks black or white text, whichever 
 
 ### General tab
 
-![The General tab](images/settings-general.png)
+With logging turned on, on Windows:
 
-<!-- Screenshot to add: the same tab on Windows, as images/settings-general-windows.png -->
+![The General tab on Windows](images/settings-general-windows.png)
+
+And on Linux:
+
+![The General tab on Linux](images/settings-general.png)
 
 | Option | Default | Notes |
 |---|---|---|

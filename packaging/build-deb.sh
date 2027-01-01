@@ -16,6 +16,8 @@ package() {
   make "$2" PREFIX=/usr DESTDIR="$root"
   strip --strip-unneeded "$root/usr/bin/$1"
   install -Dm644 README.md "$root/usr/share/doc/$1/README.md"
+  install -Dm644 docs/users-guide.md "$root/usr/share/doc/$1/docs/users-guide.md"
+  install -Dm644 -t "$root/usr/share/doc/$1/docs/images" docs/images/*.png
   install -Dm644 LICENSE "$root/usr/share/doc/$1/copyright"
   if [ "$1" = pingmonster-cli ]; then
     { printf '\n\nThis program contains FTXUI, https://github.com/ArthurSonzogni/FTXUI:\n\n'; cat src/third_party/ftxui/LICENSE; } >> "$root/usr/share/doc/$1/copyright"

@@ -18,8 +18,10 @@ FILE_PATTERNS          = *.h *.cpp *.md *.dox
 # Lets docs/license.dox include the LICENSE file
 EXAMPLE_PATH           = .
 EXAMPLE_PATTERNS       = LICENSE
-IMAGE_PATH             = .
+IMAGE_PATH             = docs/images res
 RECURSIVE              = YES
+# Doxygen does not follow links to a section of another Markdown file, so these become links to the section alone
+FILTER_PATTERNS        = "*.md=sed -E 's/\]\([A-Za-z./-]+[.]md#/](#/g'"
 USE_MDFILE_AS_MAINPAGE = README.md
 MARKDOWN_ID_STYLE      = GITHUB
 

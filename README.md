@@ -36,8 +36,8 @@ On Linux, `sudo make install` adds the GUI program to the applications menu, and
 ## Debian / Ubuntu package
 
 ```sh
-sudo apt install ./pingmonster_1.6.0_amd64.deb       # windowed program, with anything it needs
-sudo apt install ./pingmonster-cli_1.6.0_amd64.deb   # console program; does not need GTK
+sudo apt install ./pingmonster_1.7.0_amd64.deb       # windowed program, with anything it needs
+sudo apt install ./pingmonster-cli_1.7.0_amd64.deb   # console program; does not need GTK
 sudo apt remove pingmonster pingmonster-cli          # uninstall; your settings are kept
 ```
 
@@ -97,6 +97,26 @@ Enter a subnet such as `192.168.1.0/24` (or `192.168.1.0/255.255.255.0` - ewwww!
 - Virtualization: in WSL2 the configured subnet is usually WSL's own virtual network, which won't find much! Scan your home/office subnet instead.
 - Be a good cybercitizen; scan only networks that you are allowed to scan!  PingMonster is not nmap, but it could be abused.  Don't do that!
 
+## Logging
+
+PingMonster can keep a log of what happened while it was running. It is off by default. To turn it on, open Settings, go to the General tab and check **Write a log of state changes and errors**.
+
+```
+2026-12-31 19:20:05  START  PingMonster 1.7.0, settings file /home/me/.config/pingmonster/PingMonster.ini
+2026-12-31 19:20:05  STATE  Printer (printer.lan, 192.168.1.9): Online, 4 ms
+2026-12-31 19:41:12  STATE  Printer (printer.lan, 192.168.1.9): Offline (was Online)
+2026-12-31 19:55:30  STOP   PingMonster was closed
+```
+
+- **What is logged:** the first state of every host, each later change, pausing, and errors such as a settings file that cannot be saved. **Also log every ping** adds a `PING` line for every single ping.
+- **Where:** next to the settings file, with the same name: `PingMonster.ini` logs to `PingMonster.log`. You can choose another file. A path without a folder is relative to the settings file.
+- **Size:** at 1 MB a new file is started. The five previous ones are kept as `PingMonster.1.log` (the newest) to `PingMonster.5.log`.
+- PingMonster adds to an existing log. It refuses to write to a file that is not one of its logs.
+- A log that does not end with `STOP` means that the program was ended from outside, for example by closing its terminal window.
+- The GUI programs and the text interface write the log. The `list`, `check` and `scan` commands do not. If the GUI program and the text interface run at the same time with the same settings file, both write to the log.
+
+To see when a host went offline: `grep "STATE.*Printer.*Offline" PingMonster.log`
+
 ## Host States
 
 | State | Meaning |
@@ -153,6 +173,9 @@ _You can edit the .ini while PingMonster is running_; changes will be loaded onc
 default_interval = 360
 timeout_ms = 2000
 arp_check = yes
+log = no
+log_pings = no
+log_file = 
 misses_before_offline = 2
 always_on_top = no
 list_font = DejaVu Sans

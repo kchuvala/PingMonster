@@ -881,6 +881,7 @@ int main(int argc, char** argv) {
     pingInit();
     std::error_code ec;
     if (file.empty()) file = App::defaultPath(std::filesystem::read_symlink("/proc/self/exe", ec).parent_path());
+    ui.app.keepsLog = true;
     std::vector<std::string> warnings = ui.app.open(file);
     build();
     gtk_widget_show_all(ui.win);

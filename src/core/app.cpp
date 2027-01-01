@@ -3,6 +3,7 @@
  * @brief Implementation of the shared application logic.
  */
 #include "app.h"
+#include "version.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -179,6 +180,7 @@ std::vector<std::string> App::open(const fs::path& file) {
         cfg = Config::firstRun();
         std::string err = save();
         apply();
+        logError(err);
         return err.empty() ? std::vector<std::string>{} : std::vector<std::string>{err};
     }
     return load();
@@ -201,6 +203,7 @@ std::vector<std::string> App::load() {
     if (!err.empty()) {
         readOnly_ = true;                  // never overwrite what could not be read
         apply();
+        logError(err);
         return {err + " Changes will not be saved."};
     }
     readOnly_ = false;
@@ -216,6 +219,9 @@ std::vector<std::string> App::load() {
         if (!ec) warnings.push_back("A copy of the original file was saved as " + bak.filename().u8string() + ".");
     }
     apply();
+    for (auto& w : warnings) logError(w);
+    const std::string bad = logProblem();
+    if (!bad.empty()) warnings.push_back(bad);
     return warnings;
 }
 
@@ -243,8 +249,8 @@ std::string App::openOther(const fs::path& file, std::vector<std::string>& warni
  * @brief Saves the settings under a new name and uses that file from now on.
  *
  * @param[in] file Path to write; an existing file is replaced.
- * @return An empty string on success, otherwise a message to show the user. On failure the current
- *         file stays in use.
+ * @return An empty string on success, otherwise a message to show the user. If the settings could not
+ *         be written, the current file stays in use.
  */
 std::string App::saveAs(const fs::path& file) {
     const fs::path oldFile = file_;
@@ -252,8 +258,9 @@ std::string App::saveAs(const fs::path& file) {
     file_ = file;
     readOnly_ = false;
     const std::string err = save();
-    if (!err.empty()) { file_ = oldFile; readOnly_ = oldReadOnly; }
-    return err;
+    if (!err.empty()) { file_ = oldFile; readOnly_ = oldReadOnly; return err; }
+    apply();                               // the log may have another name now
+    return logProblem();
 }
 
 /**
@@ -272,6 +279,18 @@ std::string App::title() const {
  * @return An empty string on success, otherwise a message to show the user.
  */
 std::string App::save() {
+    const std::string err = write();
+    if (err.empty()) lastError_.clear();
+    else logError(err);
+    return err;
+}
+
+/**
+ * @brief Does the work of save().
+ *
+ * @return An empty string on success, otherwise a message to show the user.
+ */
+std::string App::write() {
     const std::string bad = "Cannot save " + file_.u8string() + ". ";
     if (readOnly_) return bad + "The existing file could not be read, so it was left alone.";
 #ifdef _WIN32
@@ -325,7 +344,63 @@ std::string App::commit(const Config& c) {
     cfg = c;
     cfg.normalize();
     apply();
-    return save();
+    const std::string err = save(), bad = logProblem();
+    return err.empty() || bad.empty() ? err + bad : err + "\n" + bad;
+}
+
+/**
+ * @brief Passes the current settings to the monitor, and starts or ends the log as they say.
+ */
+void App::apply() {
+    const fs::path want = keepsLog && cfg.log ? logPath(cfg.logFile) : fs::path();
+    if (log_ ? log_->file() != want : !want.empty()) {
+        if (log_) log_->close(want.empty() ? "Logging was turned off" : "The log continues in " + want.u8string());
+        log_ = want.empty() ? nullptr : std::make_shared<Log>(want);
+        if (log_) log_->open("PingMonster " + std::string(kVersion) + ", settings file " + file_.u8string());
+        monitor.logTo(log_);
+        lastError_.clear();
+    }
+    monitor.update(cfg, pauseAll);
+}
+
+/**
+ * @brief Gets the path of the log file for a value of Config::logFile.
+ *
+ * @param[in] name Path as entered by the user; empty for the default.
+ * @return Absolute path. The default is the name of the settings file with the extension ".log".
+ */
+fs::path App::logPath(const std::string& name) const {
+    std::error_code ec;
+    const fs::path here = fs::absolute(file_, ec);
+    try {
+        if (!name.empty()) return (here.parent_path() / fs::u8path(name)).lexically_normal();
+    } catch (const std::exception&) {}     // not valid UTF-8, after an edit by hand
+    fs::path p = here;
+    p.replace_extension(".log");
+    return p;
+}
+
+/**
+ * @brief Gets what is wrong with the log.
+ *
+ * @return Message for the user, or an empty string if all is well or logging is off.
+ */
+std::string App::logProblem() const { return log_ ? log_->problem() : ""; }
+
+/**
+ * @brief Writes the last line of the log. Call when the program ends; calling it again does nothing.
+ */
+void App::stopLog() { if (log_) log_->close("PingMonster was closed"); }
+
+/**
+ * @brief Logs an error unless it repeats the last one.
+ *
+ * @param[in] text Message; may be empty, in which case nothing happens.
+ */
+void App::logError(const std::string& text) {
+    if (!log_ || text.empty() || text == lastError_) return;
+    lastError_ = text;
+    log_->write({{LogEvent::Error, text}});
 }
 
 /**
@@ -504,6 +579,7 @@ View App::view(bool skipCollapsed) const {
     v.summary = std::to_string(cfg.hosts.size()) + (cfg.hosts.size() == 1 ? " host" : " hosts");
     for (int i = 0; i < kStateCount; ++i)
         if (total[i]) v.summary += "   |   " + std::string(stateName(State(i))) + ": " + std::to_string(total[i]);
+    if (!logProblem().empty()) v.summary += "   |   Cannot write the log";
     return v;
 }
 

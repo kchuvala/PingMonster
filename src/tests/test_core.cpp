@@ -344,12 +344,145 @@ static void realPing() {
 }
 
 /**
+ * @brief Counts how often a text occurs.
+ *
+ * @param[in] all Text to search.
+ * @param[in] what Text to find.
+ * @return Number of occurrences.
+ */
+static int times(const std::string& all, const std::string& what) {
+    int n = 0;
+    for (size_t at = all.find(what); at != std::string::npos; at = all.find(what, at + 1)) ++n;
+    return n;
+}
+
+/**
+ * @brief Tests the log file: format, size limit, protection of other files, and use by several threads.
+ */
+static void logFile() {
+    const fs::path dir = fs::temp_directory_path() / "pm_log", f = dir / "sub" / fs::u8path("T\xC3\xA9st.log");
+    fs::remove_all(dir); fs::create_directories(dir);
+    CHECK(Log::oldName(dir / "a.b.log", 2) == dir / "a.b.2.log" && Log::oldName("plain", 1) == "plain.1");
+    {
+        Log log(f);
+        log.write({{LogEvent::State, "too early"}}); CHECK(!fs::exists(f));
+        CHECK(log.open("begin").empty() && log.problem().empty());
+        log.write({{LogEvent::State, "a\nb\x1b"}, {LogEvent::Ping, "c"}, {LogEvent::Error, "d"}});
+        log.close("end"); log.close("end"); log.write({{LogEvent::State, "too late"}});
+    }
+    std::string s = slurp(f);
+    CHECK(times(s, "\n") == 5 && times(s, "  START  begin") == 1 && times(s, "  STATE  a b \n") + times(s, "  STATE  a b \r\n") == 1 && times(s, "  PING   c") == 1);
+    CHECK(times(s, "  ERROR  d") == 1 && times(s, "  STOP   end") == 1 && times(s, "too") == 0 && s[4] == '-' && s[13] == ':');
+    { Log log(f); CHECK(log.open("again").empty()); }
+    CHECK(times(slurp(f), "START") == 2);                      // added to, not replaced
+
+    // files that are not logs are left alone
+    for (const char* other : {"[General]\nlog = yes\n", "x", "2026-12-31 10:00:00 my diary, which is not a log", "2026-12-31 10:00:00  LUNCH  with Ann"}) {
+        spit(dir / "other.txt", other);
+        Log log(dir / "other.txt"); CHECK(!log.open("x").empty() && !log.problem().empty());
+        log.write({{LogEvent::State, "x"}}); log.close("x"); CHECK(slurp(dir / "other.txt") == other);
+    }
+    spit(dir / "empty.log", ""); { Log log(dir / "empty.log"); CHECK(log.open("x").empty()); }
+    { Log log(dir); CHECK(!log.open("x").empty()); }           // a folder
+
+    // a full file is renamed and the oldest is deleted
+    const fs::path r = dir / "r.log";
+    {
+        Log log(r, 1000); log.open("x");
+        for (int i = 0; i < 200; ++i) log.write({{LogEvent::State, "line " + std::to_string(i) + "."}});
+    }
+    CHECK(fs::file_size(r) <= 1000 && times(slurp(r), "line 199.") == 1);
+    for (int n = 1; n <= kOldLogs; ++n) CHECK(fs::exists(Log::oldName(r, n)) && fs::file_size(Log::oldName(r, n)) <= 1000);
+    CHECK(!fs::exists(Log::oldName(r, kOldLogs + 1)));
+    { Log log(r, 1000); CHECK(log.open("still a log").empty()); }
+
+    // several threads and two logs on one file: no line is lost or broken
+    const fs::path t = dir / "t.log";
+    {
+        Log a(t), b(t); a.open("x"); b.open("x");
+        std::vector<std::thread> all;
+        for (int k = 0; k < 4; ++k) all.emplace_back([&, k] { for (int i = 0; i < 100; ++i) (k % 2 ? a : b).write({{LogEvent::Ping, "<0123456789>"}}); });
+        for (auto& x : all) x.join();
+    }
+    s = slurp(t); CHECK(times(s, "  PING   <0123456789>") == 400 && times(s, "\n") == 402);
+
+    // it recovers when the folder comes back
+    {
+        const fs::path gone = dir / "gone"; Log log(gone / "g.log"); CHECK(log.open("x").empty());
+        fs::remove_all(gone); log.write({{LogEvent::State, "lost"}}); CHECK(!log.problem().empty());
+        fs::create_directories(gone); log.write({{LogEvent::State, "back"}}); CHECK(log.problem().empty() && times(slurp(gone / "g.log"), "back") == 1);
+    }
+    fs::remove_all(dir);
+}
+
+/**
+ * @brief Tests what the monitor logs: changes only, or every ping as well.
+ */
+static void logEvents() {
+    const fs::path f = fs::temp_directory_path() / "pm_events.log";
+    std::error_code ec; fs::remove(f, ec);
+    std::atomic<int> reply{int(State::Online)};
+    Monitor mon([&](const std::string& a, int) { PingResult r; r.state = State(reply.load()); r.ip = a == "tv.lan" ? "10.0.0.7" : a; r.ms = r.state == State::Online ? 3.6 : -1; return r; },
+                [](const std::string& ip, int, bool, int) { return ip == "10.0.0.8" ? std::string("ARP") : std::string(); });
+    Config c; Host h; h.interval = 300; h.name = "TV"; h.address = "tv.lan"; const int tv = c.addHost(h);
+    h.name = "Phone"; h.address = "10.0.0.8"; c.addHost(h);
+    mon.update(c, false); nap(200);                            // nothing is logged yet
+    auto log = std::make_shared<Log>(f); log->open("x"); mon.logTo(log); mon.update(c, false);
+    std::string s = slurp(f);
+    CHECK(times(s, "TV (tv.lan, 10.0.0.7): Online, 4 ms") == 1 && times(s, "Phone (10.0.0.8): Online, 4 ms") == 1 && times(s, "(was") == 0);
+    mon.pingNow(); nap(200); mon.update(c, false); CHECK(slurp(f) == s);      // no change, no line
+    reply = int(State::Offline); mon.pingNow(); nap(300); CHECK(times(slurp(f), "Offline") == 0);       // one miss is not a change
+    nap(1200); s = slurp(f);
+    CHECK(times(s, "TV (tv.lan, 10.0.0.7): Offline (was Online)") == 1 && times(s, "Phone (10.0.0.8): Online (no ping), answered ARP (was Online)") == 1);
+    c.findHost(tv)->enabled = false; mon.update(c, false); CHECK(times(slurp(f), "Paused - This host is paused (was Offline)") == 1);
+    reply = int(State::Online); c.findHost(tv)->enabled = true; mon.update(c, false); nap(200);
+    CHECK(times(slurp(f), "Online, 4 ms (was Paused)") == 1 && times(slurp(f), "PING") == 0);
+    c.logPings = true; mon.update(c, false); mon.pingNow(tv); nap(200); mon.pingNow(tv); nap(200);
+    CHECK(times(slurp(f), "  PING   TV (tv.lan, 10.0.0.7): Online, 4 ms") == 2);
+    log->close("x"); s = slurp(f); mon.pingNow(); nap(200); CHECK(slurp(f) == s);
+    mon.logTo(nullptr); mon.pingNow(); nap(100); CHECK(slurp(f) == s);
+    fs::remove(f, ec);
+}
+
+/**
+ * @brief Tests how App starts, moves and ends the log.
+ */
+static void logApp() {
+    const fs::path dir = fs::temp_directory_path() / "pm_applog";
+    fs::remove_all(dir); fs::create_directories(dir);
+    const fs::path ini = dir / "lab.ini";
+    spit(ini, "[General]\nlog = yes\n");
+    { App a; a.pauseAll = true; CHECK(a.open(ini).empty() && a.cfg.log); CHECK(!fs::exists(dir / "lab.log")); }      // list and check do not log
+    {
+        App a; a.keepsLog = true; a.pauseAll = true; CHECK(a.open(ini).empty() && a.logProblem().empty());
+        CHECK(a.logPath("") == dir / "lab.log" && a.logPath("x/y.log") == dir / "x" / "y.log" && a.logPath("../z.log") == dir.parent_path() / "z.log");
+        CHECK(a.logPath((dir / "abs.log").u8string()) == dir / "abs.log" && a.logPath("\xFF").has_filename());
+        CHECK(times(slurp(dir / "lab.log"), "settings file " + ini.u8string()) == 1);
+        Config c = a.cfg; c.logFile = "other.log"; CHECK(a.commit(c).empty());
+        CHECK(times(slurp(dir / "lab.log"), "The log continues in") == 1 && times(slurp(dir / "other.log"), "START") == 1);
+        c.logFile = "lab.ini"; const std::string err = a.commit(c);                     // must not damage the settings
+        CHECK(err.find("is not a PingMonster log") != std::string::npos && Config::recognizes(slurp(ini)) && times(slurp(ini), "START") == 0);
+        CHECK(a.view(false).summary.find("Cannot write the log") != std::string::npos);
+        c.logFile = ""; CHECK(a.commit(c).empty() && a.view(false).summary.find("log") == std::string::npos);
+        CHECK(a.saveAs(dir / "b.ini").empty() && times(slurp(dir / "b.log"), "START") == 1);
+        CHECK(!a.saveAs(dir / "b.log" / "x.ini").empty() && !a.saveAs(dir / "b.log" / "x.ini").empty());
+        CHECK(times(slurp(dir / "b.log"), "  ERROR  Cannot save") == 1);                 // repeated errors are logged once
+        c.log = false; CHECK(a.commit(c).empty() && times(slurp(dir / "b.log"), "Logging was turned off") == 1);
+        c.log = true; a.commit(c);
+    }
+    CHECK(times(slurp(dir / "b.log"), "PingMonster was closed") == 1 && times(slurp(dir / "b.log"), "STOP") == 2);
+    std::vector<std::string> w; Config d; d.log = d.logPings = true; d.logFile = "a b.log"; d = Config::parse(d.str(), w);
+    CHECK(w.empty() && d.log && d.logPings && d.logFile == "a b.log" && !Config().log);
+    fs::remove_all(dir);
+}
+
+/**
  * @brief Runs all tests.
  *
  * @return 0 if every check passed, otherwise 1.
  */
 int main() {
-    addresses(); ini(); editing(); tiles(); files(); otherFiles(); monitor(); slowPingEdits(); scanning(); noPing(); realPing();
+    addresses(); ini(); editing(); tiles(); files(); otherFiles(); monitor(); slowPingEdits(); scanning(); noPing(); logFile(); logEvents(); logApp(); realPing();
     std::printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

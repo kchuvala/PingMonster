@@ -156,7 +156,7 @@ public:
      */
     explicit SettingsDialog(Tui& owner)
         : Dialog(owner, "Settings", 78), edit_(owner.app.cfg), interval_(std::to_string(edit_.defaultInterval)),
-          timeout_(std::to_string(edit_.timeoutMs)), misses_(std::to_string(edit_.misses)) {
+          timeout_(std::to_string(edit_.timeoutMs)), misses_(std::to_string(edit_.misses)), logFile_(edit_.logFile) {
         tabs_ = std::make_shared<Tabs>(std::vector<std::string>{"Hosts", "Groups", "Colors", "General"}, [this] { showTab(); });
         field(tabs_);
 
@@ -187,7 +187,9 @@ public:
         page_[2] = {field(colors_), button("Change", [this] { editColor(); }),
                     button("Restore defaults", [this] { for (int i = 0; i < kStateCount; ++i) edit_.colors[size_t(i)] = defaultColor(State(i)); })};
 
-        page_[3] = {input(&interval_), input(&timeout_), input(&misses_), check("If a ping fails, try ARP (finds hosts that ignore pings)", &edit_.arpCheck)};
+        page_[3] = {input(&interval_), input(&timeout_), input(&misses_), check("If a ping fails, try ARP (finds hosts that ignore pings)", &edit_.arpCheck),
+                    check("Write a log of state changes and errors", &edit_.log), check("Also log every ping", &edit_.logPings),
+                    input(&logFile_, clean(ui.app.logPath("").u8string(), ui.style.unicode))};
 
         buttons = {button("OK", [this] { apply([this] { ui.close(); }); }), button("Apply", [this] { apply([] {}); }), button("Cancel", [this] { ui.close(); })};
         showTab();
@@ -217,8 +219,9 @@ private:
             all.push_back(row("New hosts: every", p[0], "seconds"));
             all.push_back(row("Wait for a reply", p[1], "milliseconds"));
             all.push_back(row("Failed pings", p[2], "in a row before a host changes state"));
-            all.push_back(p[3]->Render());
-            all.push_back(ft::text(""));
+            for (int i = 3; i < 6; ++i) all.push_back(p[size_t(i)]->Render());
+            all.push_back(ft::hbox({ft::text("Log file "), p[6]->Render() | ft::flex}));
+            if (room > 9) all.push_back(ft::text(""));
             all.push_back(line("Settings file:"));
             all.push_back(ft::paragraph(clean(ui.app.file().u8string(), ui.style.unicode)));
             return ft::vbox(std::move(all));
@@ -441,6 +444,7 @@ private:
             error = why;
             return;
         }
+        edit_.logFile = trim(logFile_);
         error.clear();
         const auto save = [this, then] {
             const std::string err = ui.app.commit(edit_);
@@ -454,6 +458,7 @@ private:
 
     Config edit_;                          ///< Edited copy of the settings.
     std::string interval_, timeout_, misses_;    ///< Texts of the number fields.
+    std::string logFile_;                  ///< Text of the log file field.
     std::set<int> marked_;                 ///< Ids of the marked hosts.
     std::shared_ptr<Tabs> tabs_;           ///< Tabs.
     std::shared_ptr<ListBox> hosts_, groups_, colors_;    ///< Lists.

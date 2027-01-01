@@ -272,6 +272,7 @@ int main(int argc, char** argv) {
     if (!exists && !live && !(scan && (o.add || o.file.empty())))
         return fail("There is no settings file at " + file.u8string() + ".");
     App app;
+    app.keepsLog = live;
     app.pauseAll = !live && !scan;         // "list" and "check" select hosts before any are pinged
     std::vector<std::string> warnings;
     if (exists || live || o.add) warnings = app.open(file);

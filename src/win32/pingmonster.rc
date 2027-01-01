@@ -31,16 +31,16 @@ BEGIN
 END
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,6,0,0
-PRODUCTVERSION 1,6,0,0
+FILEVERSION 1,7,0,0
+PRODUCTVERSION 1,7,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
   BLOCK "StringFileInfo" BEGIN BLOCK "040904B0" BEGIN
     VALUE "FileDescription", "PingMonster"
-    VALUE "FileVersion", "1.6.0"
+    VALUE "FileVersion", "1.7.0"
     VALUE "ProductName", "PingMonster"
-    VALUE "ProductVersion", "1.6.0"
+    VALUE "ProductVersion", "1.7.0"
   END END
   BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END
 END
@@ -189,6 +189,11 @@ BEGIN
   PUSHBUTTON "&Use system font", IDC_FONTRESET, 344, 68, 76, 14
   AUTOCHECKBOX "Keep the PingMonster window on &top", IDC_TOP, 10, 106, 200, 11
   AUTOCHECKBOX "If a ping fails, try &ARP (finds hosts on this network that ignore pings)", IDC_ARP, 10, 91, 400, 11
-  LTEXT "Settings file", -1, 10, 128, 60, 9
-  EDITTEXT IDC_PATH, 10, 139, 360, 13, ES_READONLY | ES_AUTOHSCROLL
+  AUTOCHECKBOX "Write a &log of state changes and errors", IDC_LOG, 10, 126, 190, 11
+  AUTOCHECKBOX "Also log &every ping", IDC_LOGPINGS, 204, 126, 120, 11
+  LTEXT "Log f&ile", -1, 10, 144, 50, 9
+  EDITTEXT IDC_LOGFILE, 62, 142, 278, 13, ES_AUTOHSCROLL
+  PUSHBUTTON "Bro&wse...", IDC_LOGBROWSE, 344, 141, 76, 14
+  LTEXT "Settings file", -1, 10, 168, 60, 9
+  EDITTEXT IDC_PATH, 62, 166, 358, 13, ES_READONLY | ES_AUTOHSCROLL
 END

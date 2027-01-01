@@ -20,6 +20,7 @@ using std::chrono::milliseconds;
 /** @brief Scheduling data of one host. */
 struct Item {
     int id = 0;                            ///< Host id.
+    std::string name;                      ///< Name, for the log.
     std::string address;                   ///< Hostname or IPv4 address.
     int interval = 30;                     ///< Time between pings, in seconds.
     int tcpPort = 0;                       ///< TCP port to try when a ping fails; 0 for none.
@@ -30,6 +31,7 @@ struct Item {
     Clock::time_point due;                 ///< Time of the next ping.
     Clock::time_point started;             ///< Time the last ping was sent.
     HostStatus st;                         ///< Status shown to the user.
+    State logged = State::Waiting;         ///< Last state written to the log; State::Waiting if none.
 };
 
 /** @brief State shared by the monitor and its threads. Everything except the two functions is guarded by the mutex. */
@@ -42,11 +44,47 @@ struct Monitor::Shared {
     bool arp = true;                       ///< True to try ARP when a ping fails.
     int timeoutMs = 2000;                  ///< Longest wait for a reply, in milliseconds.
     int maxMisses = 2;                     ///< Failed pings in a row before a state change.
+    std::shared_ptr<Log> log;              ///< Receives events; may be empty.
+    bool logPings = false;                 ///< True to log every ping, not only changes.
     bool stop = false;                     ///< Tells the workers to exit.
     size_t threads = 0;                    ///< Number of threads started.
     uint64_t version = 1;                  ///< See Monitor::version().
     uint64_t epoch = 0;                    ///< Last value given to Item::epoch.
 };
+
+namespace {
+/**
+ * @brief Describes a host and a result for the log.
+ *
+ * @param[in] i Host.
+ * @param[in] r Result.
+ * @param[in] via What the host answered instead of a ping; may be empty.
+ * @return Text such as "Printer (printer.lan, 192.168.1.9): Online, 4 ms".
+ */
+std::string describe(const Item& i, const PingResult& r, const std::string& via) {
+    std::string s = i.name + " (" + i.address + (i.st.ip.empty() || i.st.ip == i.address ? "" : ", " + i.st.ip) + "): " + stateName(r.state);
+    if (r.state == State::Online && r.ms >= 0) s += r.ms < 1 ? ", <1 ms" : ", " + std::to_string((long long)(r.ms + 0.5)) + " ms";
+    else if (!via.empty()) s += ", answered " + via;
+    else if (!r.detail.empty()) s += " - " + r.detail;
+    return s;
+}
+
+/**
+ * @brief Adds a line to the log if the state of a host is not the one logged last.
+ *
+ * @param[in,out] i Host.
+ * @param[in,out] lines Receives the line.
+ */
+void noteState(Item& i, std::vector<LogLine>& lines) {
+    if (i.st.state == State::Waiting || i.st.state == i.logged) return;
+    PingResult r;
+    r.state = i.st.state;
+    r.ms = i.st.ms;
+    r.detail = i.st.detail;
+    lines.push_back({LogEvent::State, describe(i, r, i.st.via) + (i.logged == State::Waiting ? "" : std::string(" (was ") + stateName(i.logged) + ")")});
+    i.logged = i.st.state;
+}
+} // namespace
 
 /**
  * @brief Creates an idle monitor.
@@ -74,6 +112,17 @@ Monitor::~Monitor() {
 }
 
 /**
+ * @brief Chooses where to log state changes. The next update() logs the current state of every host.
+ *
+ * @param[in] log Open log, or an empty pointer to stop logging.
+ */
+void Monitor::logTo(std::shared_ptr<Log> log) {
+    std::lock_guard<std::mutex> l(s_->m);
+    s_->log = std::move(log);
+    for (auto& i : s_->items) i.logged = State::Waiting;
+}
+
+/**
  * @brief Applies new settings.
  *
  * Hosts whose id and address are unchanged keep their status. New, edited and resumed hosts are
@@ -83,7 +132,8 @@ Monitor::~Monitor() {
  * @param[in] pauseAll True to pause every host.
  */
 void Monitor::update(const Config& cfg, bool pauseAll) {
-    std::lock_guard<std::mutex> l(s_->m);
+    std::unique_lock<std::mutex> l(s_->m);
+    std::vector<LogLine> lines;
     const auto now = Clock::now();
     std::vector<Item> next;
     int fresh = 0;
@@ -97,6 +147,7 @@ void Monitor::update(const Config& cfg, bool pauseAll) {
         Item it;
         if (keep) it = *old;
         it.id = h.id;
+        it.name = h.name;
         it.address = h.address;
         it.interval = h.interval;
         it.tcpPort = h.tcpPort;
@@ -115,16 +166,21 @@ void Monitor::update(const Config& cfg, bool pauseAll) {
         it.paused = paused;
         if (paused) it.st.detail = !h.enabled ? "This host is paused" : groupOff ? "The group is paused" : "All pinging is paused";
         else if (it.st.state == State::Waiting) it.st.detail.clear();
+        if (s_->log) noteState(it, lines);
         next.push_back(std::move(it));
     }
     s_->items = std::move(next);
     s_->timeoutMs = cfg.timeoutMs;
     s_->maxMisses = cfg.misses;
     s_->arp = cfg.arpCheck;
+    s_->logPings = cfg.logPings;
     ++s_->version;
     const size_t want = std::min<size_t>(32, s_->items.size());
     for (; s_->threads < want; ++s_->threads) std::thread(worker, s_).detach();
     s_->cv.notify_all();
+    const auto log = s_->log;
+    l.unlock();                            // a slow disk must not hold up the workers
+    if (log) log->write(lines);
 }
 
 /**
@@ -210,19 +266,30 @@ void Monitor::worker(std::shared_ptr<Shared> s) {
         it->busy = false;
         s->cv.notify_one();                          // this host needs a waiter for its next turn
         if (!r.ip.empty()) it->st.ip = r.ip;
+        const auto log = s->log;
+        std::vector<LogLine> lines;
+        if (log && s->logPings) lines.push_back({LogEvent::Ping, describe(*it, r, via)});
+        bool settled = true;
         if (r.state == State::Online || r.state == State::OnlineNoPing) {
             it->misses = 0;
             it->st.lastSeen = std::time(nullptr);
         } else if (r.state != State::Error && ++it->misses < s->maxMisses) {
             // Might be one lost packet: keep the current state and look again soon.
             it->due = std::min(it->due, Clock::now() + seconds(1));
-            continue;
+            settled = false;
         }
-        it->st.state = r.state;
-        it->st.ms = r.ms;
-        it->st.via = via;
-        it->st.detail = r.detail;
-        ++s->version;
+        if (settled) {
+            it->st.state = r.state;
+            it->st.ms = r.ms;
+            it->st.via = via;
+            it->st.detail = r.detail;
+            ++s->version;
+            if (log) noteState(*it, lines);
+        }
+        if (lines.empty()) continue;
+        l.unlock();                                  // a slow disk must not hold up the other workers
+        log->write(lines);
+        l.lock();
     }
 }
 

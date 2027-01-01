@@ -262,6 +262,9 @@ Config Config::parse(const std::string& text, std::vector<std::string>& warnings
             r.get("timeout_ms", c.timeoutMs, kMinTimeout, kMaxTimeout);
             r.get("misses_before_offline", c.misses, kMinMisses, kMaxMisses);
             r.get("arp_check", c.arpCheck);
+            r.get("log", c.log);
+            r.get("log_pings", c.logPings);
+            r.get("log_file", c.logFile);
             r.get("always_on_top", c.alwaysOnTop);
             r.get("ungrouped_collapsed", c.ungroupedCollapsed);
             r.get("list_font", c.listFont);
@@ -344,6 +347,9 @@ std::string Config::str(const char* eol) const {
     g.set("timeout_ms", std::to_string(timeoutMs));
     g.set("misses_before_offline", std::to_string(misses));
     g.set("arp_check", yn(arpCheck));
+    g.set("log", yn(log));
+    g.set("log_pings", yn(logPings));
+    g.set("log_file", logFile);
     g.set("always_on_top", yn(alwaysOnTop));
     g.set("ungrouped_collapsed", yn(ungroupedCollapsed));
     g.set("list_font", listFont);

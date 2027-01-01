@@ -257,6 +257,14 @@ static void settings() {
     d.key(E::Tab).key(E::Backspace).type("90").key(E::Tab, 3).key(E::Character(' ')); CHECK(d.sees("[ ] If a ping fails"));
     CHECK(d.click("[ OK ]") && !d.sees("[General]"));
     CHECK(c.defaultInterval == 90 && !c.arpCheck && (c.colors[0] == Color{0x10, 0x20, 0x30}) && (c.colors[1] == Color{0, 255, 255}));
+    // the log
+    d.app.keepsLog = true;
+    d.key(E::Character('s')).key(E::ArrowRight, 3); CHECK(d.sees("[ ] Write a log") && d.sees("PingMonster.log"));
+    d.key(E::Tab, 5).key(E::Character(' ')).key(E::Tab, 2).type("my.log").key(E::Return);
+    CHECK(c.log && !c.logPings && c.logFile == "my.log" && std::filesystem::exists(d.file.parent_path() / "my.log") && !d.sees("[General]"));
+    d.key(E::Character('s')).key(E::ArrowRight, 3).key(E::Tab, 7).key(E::Backspace, 6).type("PingMonster.ini").key(E::Return);
+    CHECK(!d.app.logProblem().empty() && !d.sees("PING now") && d.sees("log file")); d.key(E::Return);
+    d.key(E::Character('s')).key(E::ArrowRight, 3).key(E::Tab, 5).key(E::Character(' ')).key(E::Return); CHECK(!c.log);
     CHECK(!c.findGroup("TV Boxes") && c.groups.size() == 2 && c.groups[0].name == "Lab" && c.hosts.size() == 5);
     // Cancel changes nothing
     d.key(E::Character('s')).key(E::Tab).key(E::Delete); CHECK(d.click("[ Cancel ]") && c.hosts.size() == 5);

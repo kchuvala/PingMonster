@@ -30,7 +30,7 @@ LOGFONTW listFontOf(const pm::Config& cfg, double points, int dpi, bool heading)
 void message(HWND parent, UINT icon, const std::string& text);
 bool confirm(HWND parent, const std::string& text);
 
-bool chooseFile(HWND parent, bool saving, std::filesystem::path& file);
+bool chooseFile(HWND parent, bool saving, std::filesystem::path& file, bool log = false);
 bool hostDialog(HWND parent, const pm::Config& cfg, pm::Host& h);
 std::vector<pm::FoundHost> scanDialog(HWND parent, const pm::App& app);
 void settingsDialog(HWND parent, pm::App& app, std::function<void()> applied);

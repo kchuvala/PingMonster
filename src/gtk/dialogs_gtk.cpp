@@ -334,6 +334,9 @@ struct Settings {
     GtkWidget* font = nullptr;             ///< Host list font.
     GtkWidget* arp = nullptr;              ///< "Use ARP" check box.
     GtkWidget* top = nullptr;              ///< "Keep on top" check box.
+    GtkWidget* log = nullptr;              ///< "Write a log" check box.
+    GtkWidget* logPings = nullptr;         ///< "Log every ping" check box.
+    GtkWidget* logFile = nullptr;          ///< Path of the log file.
 
     /**
      * @brief Gets the Settings dialog as a window.
@@ -520,6 +523,9 @@ bool Settings::apply() {
     edit.misses = spinValue(misses);
     edit.arpCheck = checked(arp);
     edit.alwaysOnTop = checked(top);
+    edit.log = checked(log);
+    edit.logPings = checked(logPings);
+    edit.logFile = trim(gtk_entry_get_text(GTK_ENTRY(logFile)));
     for (int i = 0; i < kStateCount; ++i) {
         GdkRGBA c;
         gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(colors[i]), &c);
@@ -598,24 +604,27 @@ void setSwatch(GtkWidget* b, Color c) {
 } // namespace
 
 /**
- * @brief Lets the user choose a settings file to open or save.
+ * @brief Lets the user choose a settings file to open or save, or a log file.
  *
- * When saving, adds ".ini" to a name without an extension and asks before replacing a file.
+ * When saving, adds ".ini" or ".log" to a name without an extension and asks before replacing a settings
+ * file. An existing log file is added to, so there is no question for it.
  *
  * @param[in] parent Window to appear over.
  * @param[in] saving True to choose a file to save to, false to open one.
  * @param[in,out] file On entry, the current file, whose folder is shown first. Receives the choice.
+ * @param[in] log True to choose a log file.
  * @return True if the user chose a file.
  */
-bool chooseFile(GtkWindow* parent, bool saving, std::filesystem::path& file) {
-    GtkFileChooserNative* d = gtk_file_chooser_native_new(saving ? "Save settings as" : "Open settings", parent,
-        saving ? GTK_FILE_CHOOSER_ACTION_SAVE : GTK_FILE_CHOOSER_ACTION_OPEN, saving ? "_Save" : "_Open", "_Cancel");
+bool chooseFile(GtkWindow* parent, bool saving, std::filesystem::path& file, bool log) {
+    GtkFileChooserNative* d = gtk_file_chooser_native_new(log ? "Choose a log file" : saving ? "Save settings as" : "Open settings", parent,
+        saving ? GTK_FILE_CHOOSER_ACTION_SAVE : GTK_FILE_CHOOSER_ACTION_OPEN, log ? "_Choose" : saving ? "_Save" : "_Open", "_Cancel");
     GtkFileChooser* c = GTK_FILE_CHOOSER(d);
     gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(d), TRUE);
-    gtk_file_chooser_set_do_overwrite_confirmation(c, TRUE);
+    gtk_file_chooser_set_do_overwrite_confirmation(c, !log);
     gtk_file_chooser_set_current_folder(c, file.parent_path().c_str());
     if (saving) gtk_file_chooser_set_current_name(c, file.filename().c_str());
-    for (auto& f : {std::pair<const char*, const char*>{"Settings files (*.ini)", "*.ini"}, {"All files", "*"}}) {
+    const std::pair<const char*, const char*> kinds = log ? std::make_pair("Log files (*.log)", "*.log") : std::make_pair("Settings files (*.ini)", "*.ini");
+    for (auto& f : {kinds, {"All files", "*"}}) {
         GtkFileFilter* filter = gtk_file_filter_new();
         gtk_file_filter_set_name(filter, f.first);
         gtk_file_filter_add_pattern(filter, f.second);
@@ -630,9 +639,9 @@ bool chooseFile(GtkWindow* parent, bool saving, std::filesystem::path& file) {
     }
     g_object_unref(d);
     if (ok && saving && !file.has_extension()) {
-        file += ".ini";
+        file += log ? ".log" : ".ini";
         std::error_code ec;
-        if (std::filesystem::exists(file, ec))
+        if (!log && std::filesystem::exists(file, ec))
             ok = confirm(parent, file.filename().u8string() + " already exists. Replace it?", "Replace");
     }
     return ok;
@@ -898,7 +907,27 @@ void settingsDialog(GtkWindow* parent, App& app, std::function<void()> applied) 
     gtk_label_set_line_wrap(GTK_LABEL(path), TRUE);
     gtk_label_set_line_wrap_mode(GTK_LABEL(path), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_max_width_chars(GTK_LABEL(path), 70);
-    gtk_grid_attach(GTK_GRID(g), path, 0, 6, 3, 1);
+    s.log = check("Write a _log of state changes and errors", s.edit.log);
+    s.logPings = check("Also log _every ping", s.edit.logPings);
+    gtk_grid_attach(GTK_GRID(g), s.log, 0, 6, 1, 1);
+    gtk_grid_attach(GTK_GRID(g), s.logPings, 1, 6, 2, 1);
+    GtkWidget* logRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    s.logFile = gtk_entry_new();
+    gtk_entry_set_text(GTK_ENTRY(s.logFile), s.edit.logFile.c_str());
+    gtk_entry_set_placeholder_text(GTK_ENTRY(s.logFile), app.logPath("").u8string().c_str());
+    gtk_entry_set_activates_default(GTK_ENTRY(s.logFile), TRUE);
+    GtkWidget* browse = gtk_button_new_with_mnemonic("Bro_wse\xE2\x80\xA6");
+    onSignal(browse, "clicked", [&] {
+        std::filesystem::path file = app.logPath(trim(gtk_entry_get_text(GTK_ENTRY(s.logFile))));
+        if (chooseFile(s.window(), true, file, true)) gtk_entry_set_text(GTK_ENTRY(s.logFile), file.u8string().c_str());
+    });
+    gtk_box_pack_start(GTK_BOX(logRow), s.logFile, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(logRow), browse, FALSE, FALSE, 0);
+    addRow(g, 7, "Log file", logRow);
+    auto enableLog = [&] { for (GtkWidget* w : {s.logPings, logRow}) gtk_widget_set_sensitive(w, checked(s.log)); };
+    enableLog();
+    onSignal(s.log, "toggled", enableLog);
+    gtk_grid_attach(GTK_GRID(g), path, 0, 8, 3, 1);
     gtk_notebook_append_page(GTK_NOTEBOOK(book), genBox, gtk_label_new("General"));
 
     s.fill({}, "");

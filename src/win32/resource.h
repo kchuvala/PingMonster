@@ -79,3 +79,7 @@
 
 #define IDC_TCPPORT  290  ///< TCP port field.
 #define IDC_ARP      291  ///< "Try ARP" check box.
+#define IDC_LOG      292  ///< "Write a log" check box.
+#define IDC_LOGPINGS 293  ///< "Log every ping" check box.
+#define IDC_LOGFILE  294  ///< Path of the log file.
+#define IDC_LOGBROWSE 295 ///< Browse button for the log file.

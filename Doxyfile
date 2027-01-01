@@ -3,7 +3,7 @@
 
 # Project
 PROJECT_NAME           = PingMonster
-PROJECT_NUMBER         = 1.6.0
+PROJECT_NUMBER         = 1.7.0
 PROJECT_BRIEF          = "Monitors which hosts on your network are online"
 PROJECT_LOGO           = res/icons/pingmonster-64.png
 OUTPUT_DIRECTORY       = build/docs

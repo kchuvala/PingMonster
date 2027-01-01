@@ -829,7 +829,7 @@ LRESULT CALLBACK mainProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         if (LOWORD(wp) != WA_INACTIVE && ui.list && !ui.busy) SetFocus(ui.list);
         return 0;
     case WM_CLOSE: saveWindow(); DestroyWindow(w); return 0;
-    case WM_ENDSESSION: if (wp) saveWindow(); return 0;
+    case WM_ENDSESSION: if (wp) { saveWindow(); ui.app.stopLog(); } return 0;
     case WM_DESTROY: KillTimer(w, TIMER); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(w, m, wp, lp);
@@ -869,6 +869,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         exe.resize(GetModuleFileNameW(nullptr, exe.data(), DWORD(exe.size())));
         file = App::defaultPath(std::filesystem::path(exe).parent_path());
     }
+    ui.app.keepsLog = true;
     std::vector<std::string> warnings = ui.app.open(file);
 
     WNDCLASSEXW c{};

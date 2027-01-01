@@ -24,7 +24,7 @@ else
   WINDRES ?= x86_64-w64-mingw32-windres
 endif
 
-CORE := src/core/ini.cpp src/core/config.cpp src/core/probe.cpp src/core/monitor.cpp src/core/scan.cpp src/core/app.cpp
+CORE := src/core/ini.cpp src/core/config.cpp src/core/log.cpp src/core/probe.cpp src/core/monitor.cpp src/core/scan.cpp src/core/app.cpp
 L := build/linux
 W := build/windows
 CLI := src/cli/options.cpp src/cli/text.cpp src/cli/tui_main.cpp src/cli/tui_dialogs.cpp src/cli/tui_settings.cpp

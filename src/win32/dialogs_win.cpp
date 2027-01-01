@@ -799,6 +799,15 @@ void showFont(HWND d, const Config& c) {
 }
 
 /**
+ * @brief Makes the log options on the General page available only while logging is on.
+ *
+ * @param[in] d Page.
+ */
+void enableLog(HWND d) {
+    for (int id : {IDC_LOGPINGS, IDC_LOGFILE, IDC_LOGBROWSE}) EnableWindow(GetDlgItem(d, id), IsDlgButtonChecked(d, IDC_LOG));
+}
+
+/**
  * @brief Dialog procedure for the General page.
  *
  * @param[in] d Page.
@@ -819,6 +828,11 @@ INT_PTR CALLBACK generalProc(HWND d, UINT m, WPARAM w, LPARAM l) {
         SendDlgItemMessageW(d, IDC_TIMEOUTUD, UDM_SETACCEL, 1, reinterpret_cast<LPARAM>(&a));
         CheckDlgButton(d, IDC_TOP, s->edit.alwaysOnTop);
         CheckDlgButton(d, IDC_ARP, s->edit.arpCheck);
+        CheckDlgButton(d, IDC_LOG, s->edit.log);
+        CheckDlgButton(d, IDC_LOGPINGS, s->edit.logPings);
+        setText(d, IDC_LOGFILE, s->edit.logFile);
+        SendDlgItemMessageW(d, IDC_LOGFILE, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(s->app.logPath("").c_str()));
+        enableLog(d);
         SetDlgItemTextW(d, IDC_PATH, s->app.file().c_str());
         showFont(d, s->edit);
         attach(d, l);                      // last, so filling the fields does not count as a change
@@ -849,7 +863,12 @@ INT_PTR CALLBACK generalProc(HWND d, UINT m, WPARAM w, LPARAM l) {
             showFont(d, s->edit);
             PropSheet_Changed(GetParent(d), d);
         }
-        if (s && (HIWORD(w) == EN_CHANGE || LOWORD(w) == IDC_TOP || LOWORD(w) == IDC_ARP)) PropSheet_Changed(GetParent(d), d);
+        if (s && LOWORD(w) == IDC_LOG) enableLog(d);
+        if (s && LOWORD(w) == IDC_LOGBROWSE) {
+            std::filesystem::path file = s->app.logPath(itemText(d, IDC_LOGFILE));
+            if (chooseFile(GetParent(d), true, file, true)) SetDlgItemTextW(d, IDC_LOGFILE, file.c_str());
+        }
+        if (s && (HIWORD(w) == EN_CHANGE || LOWORD(w) == IDC_TOP || LOWORD(w) == IDC_ARP || LOWORD(w) == IDC_LOG || LOWORD(w) == IDC_LOGPINGS)) PropSheet_Changed(GetParent(d), d);
         return TRUE;
     case WM_NOTIFY: {
         const UINT code = reinterpret_cast<NMHDR*>(l)->code;
@@ -860,6 +879,9 @@ INT_PTR CALLBACK generalProc(HWND d, UINT m, WPARAM w, LPARAM l) {
                         getNumber(d, IDC_MISSES, kMinMisses, kMaxMisses, "The number of failed pings", c.misses);
         c.alwaysOnTop = IsDlgButtonChecked(d, IDC_TOP);
         c.arpCheck = IsDlgButtonChecked(d, IDC_ARP);
+        c.log = IsDlgButtonChecked(d, IDC_LOG);
+        c.logPings = IsDlgButtonChecked(d, IDC_LOGPINGS);
+        c.logFile = itemText(d, IDC_LOGFILE);
         if (code == PSN_KILLACTIVE) SetWindowLongPtrW(d, DWLP_MSGRESULT, ok ? FALSE : TRUE);
         else if (!ok) SetWindowLongPtrW(d, DWLP_MSGRESULT, PSNRET_INVALID);
         else commit(*s, d);
@@ -872,29 +894,31 @@ INT_PTR CALLBACK generalProc(HWND d, UINT m, WPARAM w, LPARAM l) {
 } // namespace
 
 /**
- * @brief Lets the user choose a settings file to open or save.
+ * @brief Lets the user choose a settings file to open or save, or a log file.
  *
- * When saving, adds ".ini" to a name without an extension and asks before replacing a file.
+ * When saving, adds ".ini" or ".log" to a name without an extension and asks before replacing a settings
+ * file. An existing log file is added to, so there is no question for it.
  *
  * @param[in] parent Window to appear over.
  * @param[in] saving True to choose a file to save to, false to open one.
  * @param[in,out] file On entry, the current file, whose folder is shown first. Receives the choice.
+ * @param[in] log True to choose a log file.
  * @return True if the user chose a file.
  */
-bool chooseFile(HWND parent, bool saving, std::filesystem::path& file) {
+bool chooseFile(HWND parent, bool saving, std::filesystem::path& file, bool log) {
     const std::wstring folder = file.parent_path().wstring();
     std::vector<wchar_t> name(32768);
     if (saving) lstrcpynW(name.data(), file.filename().c_str(), int(name.size()));
     OPENFILENAMEW o{};
     o.lStructSize = sizeof o;
     o.hwndOwner = parent;
-    o.lpstrFilter = L"Settings files (*.ini)\0*.ini\0All files\0*.*\0";
+    o.lpstrFilter = log ? L"Log files (*.log)\0*.log\0All files\0*.*\0" : L"Settings files (*.ini)\0*.ini\0All files\0*.*\0";
     o.lpstrFile = name.data();
     o.nMaxFile = DWORD(name.size());
     o.lpstrInitialDir = folder.c_str();
-    o.lpstrDefExt = L"ini";
-    o.lpstrTitle = saving ? L"Save settings as" : L"Open settings";
-    o.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST | (saving ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    o.lpstrDefExt = log ? L"log" : L"ini";
+    o.lpstrTitle = log ? L"Choose a log file" : saving ? L"Save settings as" : L"Open settings";
+    o.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST | (log ? 0 : saving ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     if (!(saving ? GetSaveFileNameW(&o) : GetOpenFileNameW(&o))) return false;
     file = name.data();
     return true;

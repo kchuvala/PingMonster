@@ -70,6 +70,13 @@ public:
     Config cfg;                            ///< Current settings.
     Monitor monitor;                       ///< Pings the hosts in App::cfg.
     bool pauseAll = false;                 ///< True while all pinging is paused; not saved.
+    bool keepsLog = false;                 ///< True if Config::log applies. Set before open() by programs that stay open.
+
+    App() = default;
+    App(const App&) = delete;
+    App& operator=(const App&) = delete;
+    /** @brief Ends the log and stops pinging. */
+    ~App() { stopLog(); }
 
     static std::filesystem::path defaultPath(const std::filesystem::path& exeDir);
 
@@ -94,8 +101,10 @@ public:
 
     std::string save();
     std::string saveOnExit();
-    /** @brief Passes the current settings to the monitor. */
-    void apply() { monitor.update(cfg, pauseAll); }
+    void apply();
+    std::filesystem::path logPath(const std::string& name) const;
+    std::string logProblem() const;
+    void stopLog();
     std::string commit(const Config& c);
     bool changedOnDisk() const;
     bool pollReload(std::vector<std::string>& warnings);
@@ -110,6 +119,10 @@ private:
     static std::string read(const std::filesystem::path& p, std::string& text);
     static bool stamp(const std::filesystem::path& p, Stamp& out);
     std::vector<std::string> load();
+    std::string write();
+    void logError(const std::string& text);
+    std::shared_ptr<Log> log_;             ///< The log; empty if logging is off.
+    std::string lastError_;                ///< Last error that was logged, so that it is not repeated.
     std::filesystem::path file_;           ///< Path of the settings file.
     bool haveStamp_ = false;               ///< True if stamp_ is valid.
     bool havePending_ = false;             ///< True if pending_ is valid.

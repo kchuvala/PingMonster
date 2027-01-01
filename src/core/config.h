@@ -85,6 +85,9 @@ struct Config {
     int timeoutMs = 2000;                  ///< Longest wait for a reply, in milliseconds.
     int misses = 2;                        ///< Failed pings in a row before a host changes state.
     bool arpCheck = true;                  ///< True to try ARP when a ping fails.
+    bool log = false;                      ///< True to write a log of state changes and errors.
+    bool logPings = false;                 ///< True to log every ping as well.
+    std::string logFile;                   ///< Path of the log file, relative to the settings file; empty for the default.
     bool alwaysOnTop = false;              ///< True to keep the main window above others.
     bool ungroupedCollapsed = false;       ///< True if the "Ungrouped" heading is folded.
     std::string listFont;                  ///< Font family of the host list; empty for the system font.

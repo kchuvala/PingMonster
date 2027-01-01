@@ -4,6 +4,7 @@
  */
 #pragma once
 #include "config.h"
+#include "log.h"
 #include "ping.h"
 #include <cstdint>
 #include <ctime>
@@ -36,6 +37,7 @@ public:
     explicit Monitor(PingFn fn = pingAddress, ConfirmFn confirm = confirmOnline);
     ~Monitor();
 
+    void logTo(std::shared_ptr<Log> log);
     void update(const Config& cfg, bool pauseAll);
     void pingNow(int id = -1);
     uint64_t version() const;

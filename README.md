@@ -13,7 +13,7 @@ PingMonster compiles in 4 forms:
 All 4 programs share the same C++17 code for almost everything not related to the user interface.  See [Source Folder Content](#source-folder-content) for the full organization of source code by folder/module.
 - `PingMonster.exe` is a native Windows graphical application
 - `pingmonster` uses GTK-3 to create the Linux GUI
-- `PingMonster-cli.exe` and `pingmonster-cli` use [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 7.0.3 to create the plain text/terminal versions for both operating systems.  Thank you, [Arthur Sonxogni](https://github.com/ArthurSonzogni/FTXUI/commits?author=ArthurSonzogni)!
+- `PingMonster-cli.exe` and `pingmonster-cli` use [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 7.0.3 to create the plain text/terminal versions for both operating systems.  Thank you, [Arthur Sonzogni](https://github.com/ArthurSonzogni/FTXUI/commits?author=ArthurSonzogni)!
 
 ## Building PingMonster
 
@@ -25,7 +25,7 @@ All 4 programs share the same C++17 code for almost everything not related to th
 | Linux, console program only | `sudo apt install build-essential` | `make cli` | `build/linux/pingmonster-cli` |
 | Linux, building for Windows | `sudo apt install g++-mingw-w64-x86-64` | `make windows` | `build/windows/PingMonster.exe`, `pingmonster-cli.exe` |
 
-For WSL2 (which is what I use), follow the Debian. Showing the window needs WSLg, which is part of current WSL versions (`wsl --update` should install it if missing).
+For WSL2 (which is what I use), follow the Debian row. Showing the window needs WSLg, which is part of current WSL versions (`wsl --update` should install it if missing).
 
 The Windows versions are single-file .EXEs with no DLLs or .Net dependencies (IOW completely portable!) 
 
@@ -82,7 +82,7 @@ A few useful examples:
 pingmonster-cli                              # text interface
 pingmonster-cli list                         # list configured hosts without pinging them
 pingmonster-cli check                        # ping every host once and print the results
-pingmonster-cli check "TV Boxes" 10.0.0.5    # ping only the specified groups/names/addresses and exit (see notes below)
+pingmonster-cli check "TV Boxes" 10.0.0.5    # ping only the specified groups/names/addresses and exit
 pingmonster-cli scan 192.168.1.0/24 --add    # scan the specified subnet and add new hosts to the "Scanned" group
 pingmonster-cli --help                       # list every command line operation and option
 ```
@@ -92,9 +92,9 @@ pingmonster-cli --help                       # list every command line operation
 Enter a subnet such as `192.168.1.0/24` (or `192.168.1.0/255.255.255.0` - ewwww!), or pick one of the networks this computer is on. Hosts that answer appear as they are found. New ones are checked; **Add selected** puts them in a group named "Scanned", which is created if needed. Hosts that are already in your list are shown but not added again. From there you can rename them or move them to other groups.
 
 - In my informal home-based testing (with 70+ physical and virtual machines!) a /24 scan takes 15-20 seconds.  I would guess that a /16 would take an hour or more.  You can stop a scan at any time and save what was found.
-- Each address gets 2  pings (by default) of up to one second. On your own subnet, ARP also finds devices that ignore pings. Devices that are asleep may still be missed.
+- Each address gets 2 pings of up to one second. On your own subnet, ARP also finds devices that ignore pings. Devices that are asleep may still be missed.
 - Names come from your router's or network's DNS. Hosts without one are named with their address.
-- Virtualzation: in WSL2 the configured subnet is usually WSL's own virtual network, which won't find much! Scan your home/office subnet instead.
+- Virtualization: in WSL2 the configured subnet is usually WSL's own virtual network, which won't find much! Scan your home/office subnet instead.
 - Be a good cybercitizen; scan only networks that you are allowed to scan!  PingMonster is not nmap, but it could be abused.  Don't do that!
 
 ## Host States
@@ -128,7 +128,7 @@ In WSL2's default network mode, ARP cannot see your "real" network, but TCP chec
 
 ## The Settings file
 
-All settings, including group names and host specs are contined in a single text file, `PingMonster.ini` by default. This file is in standard .ini file format (yes, even on Linux; this started out as a Windows-only app.).
+All settings, including group names and host specs are contained in a single text file, `PingMonster.ini` by default. This file is in standard .ini file format (yes, even on Linux; this started out as a Windows-only app.).
 
 PingMonster uses the following rules (in order), and opens the first  .ini file that matches one:
 
@@ -146,7 +146,7 @@ It's important to remember that case sensitivity applies to Linux, but not Windo
 
 If no .ini file is specified on the command line, PingMonster starts with the default file, _not the last one you opened_. It will not process an invalid  file (i.e. not a PingMonster-specific file in .ini format), so it cannot overwrite/corrupt the specified file.
 
-_You can edit the .ini while PingMonster is running_; changes will be load once the change is detected (which might be a few seconds). Comments and lines with unknown/custom key values are kept, but not processed. If a key value is invalid, PingMonster says so, uses the default and saves a copy of your original file as `PingMonster.ini.bak`.
+_You can edit the .ini while PingMonster is running_; changes will be loaded once the change is detected (which might be a few seconds). Comments and lines with unknown/custom key values are kept, but not processed. If a key value is invalid, PingMonster says so, uses the default and saves a copy of your original file as `PingMonster.ini.bak`.
 
 ```ini
 [General]
@@ -180,9 +180,9 @@ Numbers in `[Host N]` and `[Group N]` are reassigned on save, so you can add a s
 
 ## Linux user permissions to run `ping`
 
-It's possible you will get the message "This account may not send pings" written to stderr.  This happens when the user running PingMonster does not have sufficient permissions to ping network hosts.
+It's possible you will get the message "This account may not send pings" in a host's status details.  This happens when the user running PingMonster does not have sufficient permissions to ping network hosts.
 
-Most Linux distributions allow all users send pings, but this can and is restricted in some cases. PingMonster detects this problem also falls back to the system `ping` command. If both fail and you have sudo provoleges, run `sudo setcap cap_net_raw+ep /usr/local/bin/pingmonster` (or `/usr/bin/pingmonster` if you installed the .deb version). The same applies for `pingmonster-cli`.
+Most Linux distributions allow all users to send pings, but this can and is restricted in some cases. PingMonster detects this problem and falls back to the system `ping` command. If both fail and you have sudo privileges, run `sudo setcap cap_net_raw+ep /usr/local/bin/pingmonster` (or `/usr/bin/pingmonster` if you installed the .deb version). The same applies for `pingmonster-cli`.
 
 ## Source Folder Content
 

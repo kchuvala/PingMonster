@@ -6,8 +6,15 @@
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/kchuvala/PingMonster?include_prereleases)](https://github.com/kchuvala/PingMonster/releases/latest)
 <!-- @endcond
 -->
-This application monitors a list of network hosts by pinging each one at a particular interval. 
 
+**PingMonster** is a simple "aliveness" monitor that pings a user-defined list of network hosts, each at an interval of your choosing. 
+
+## Quick Start
+- Windows users can test-drive it by downloading `PingMonster.exe` and running it.  No install required!  No registry required!  No DLLs required!  No .Net (or anything else) required!
+- Linux users who can install .deb packages (Debian, Ubuntu, Mint, etc.) can download and install it (`dpkg -i /path/to/pingmonster<release>.deb`)
+- New!  Both Windows and Linux versions now have a command line version (`pingmonster-cli.exe` and `pingmonster-cli`, respectively).  Run `pingmonster-cli --help` for a quick start.
+
+## The Details
 PingMonster compiles in 4 forms:
 - Windows Win32 GUI (`PingMonster.exe`)
 - Windows console/terminal (`PingMonster-cli.exe`)

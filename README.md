@@ -54,6 +54,8 @@ sudo apt remove pingmonster pingmonster-cli          # uninstall; your settings 
 
 `make deb` rebuilds both packages into `build/` for the system it runs on (needs `dpkg-dev`).
 
+On Debian et al, `make all` does everything in one go: the Linux programs, both packages, the Windows programs, the code reference, and the tests. It needs all the tools named above, plus `doxygen`. In MSYS2, it builds the Windows programs and the code reference, and runs the tests.
+
 ## Using PingMonster
 
 ![The main window](docs/images/main-window.png)

@@ -6,18 +6,23 @@
 #   Tests:          make test
 #   Debian package: make deb        (needs dpkg-dev)
 #   Code reference: make docs       (needs doxygen)
+#   Everything:     make all        (linux, deb, windows, docs and test; needs all of the above)
 
 CXXFLAGS ?= -O2
 WARN     := -std=c++17 -Wall -Wextra -MMD -MP
 
+# Plain "make" builds only the programs for this system.
+.DEFAULT_GOAL := programs
 ifeq ($(OS),Windows_NT)
-  all: windows
+  programs: windows
+  all: windows docs test
   cli: build/windows/pingmonster-cli.exe
   WINCXX  ?= g++
   WINAR   ?= ar
   WINDRES ?= windres
 else
-  all: linux cli
+  programs: linux cli
+  all: linux deb windows docs test
   cli: build/linux/pingmonster-cli
   WINCXX  ?= x86_64-w64-mingw32-g++-posix
   WINAR   ?= x86_64-w64-mingw32-ar
@@ -41,7 +46,7 @@ WINFLAGS := -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 -DWINVER=0x0601
 WINCLI   := -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 WINLIBS  := -static -lws2_32 -liphlpapi -lcomctl32 -lcomdlg32 -lgdi32 -lshell32
 
-.PHONY: all linux windows cli install-cli test deb docs check-gtk clean install uninstall
+.PHONY: programs all linux windows cli install-cli test deb docs check-gtk clean install uninstall
 linux: $(L)/pingmonster
 windows: $(W)/PingMonster.exe $(W)/pingmonster-cli.exe
 
@@ -138,8 +143,10 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/pingmonster-cli
 	rm -f $(DESTDIR)$(PREFIX)/bin/pingmonster $(DESTDIR)$(PREFIX)/share/applications/pingmonster.desktop \
 	      $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/pingmonster.svg
-deb:
-	sh packaging/build-deb.sh
+# The programs are built first, so that the script's own "make install" has nothing left to compile. Without that,
+# "make -j all" would compile the same files twice at the same time.
+deb: linux cli
+	MAKEFLAGS= sh packaging/build-deb.sh
 docs:
 	@mkdir -p build
 	doxygen Doxyfile

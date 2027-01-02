@@ -152,4 +152,9 @@ docs:
 	doxygen Doxyfile
 clean:
 	rm -rf build
+	
+help:
+	@sed -n '3,23p' $(firstword $(MAKEFILE_LIST)) | sed 's/^# \{0,1\}//'
+
+	
 -include $(shell find build -name '*.d' 2>/dev/null)

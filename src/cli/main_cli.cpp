@@ -104,22 +104,33 @@ void printJson(const std::vector<std::string>& items, const std::string& rest) {
  *
  * @param[in,out] cfg Settings to reduce.
  * @param[in] names Names or addresses of hosts, or names of groups; empty to keep all.
+ * @param[out] unknown If given, a name that matches nothing is taken as an address: a host is added to
+ *     cfg for it, and its id is stored here. Otherwise such a name is an error.
  * @return An empty string on success, otherwise an error message.
  */
-std::string selectHosts(Config& cfg, const std::vector<std::string>& names) {
+std::string selectHosts(Config& cfg, const std::vector<std::string>& names, std::vector<int>* unknown) {
     if (names.empty()) return "";
     std::vector<bool> keep(cfg.hosts.size());
+    std::vector<std::string> others;
     for (auto& n : names) {
         bool any = cfg.findGroup(n) != nullptr;
         for (size_t i = 0; i < cfg.hosts.size(); ++i) {
             const Host& h = cfg.hosts[i];
             if (iequals(h.name, n) || iequals(h.address, n) || (!n.empty() && iequals(h.group, n))) keep[i] = any = true;
         }
-        if (!any) return "No host or group is named \"" + n + "\".";
+        if (any) continue;
+        const std::string none = "No host or group is named \"" + n + "\".", why = unknown ? checkAddress(n) : "";
+        if (!unknown || !why.empty()) return none + (why.empty() ? "" : " It cannot be pinged as an address either: " + why);
+        if (std::none_of(others.begin(), others.end(), [&](const std::string& o) { return iequals(o, n); })) others.push_back(n);
     }
     std::vector<Host> kept;
     for (size_t i = 0; i < keep.size(); ++i) if (keep[i]) kept.push_back(cfg.hosts[i]);
     cfg.hosts = kept;
+    for (auto& n : others) {
+        Host h;
+        h.name = h.address = n;
+        unknown->push_back(cfg.addHost(h));
+    }
     return "";
 }
 
@@ -162,39 +173,93 @@ int runList(const App& app, const Options& o, const Style& style) {
 }
 
 /**
+ * @brief Adds checked hosts that are not in the settings yet to the group named by pm::kScannedGroup.
+ *
+ * Leaves out names that were not found, which are usually typing errors, and hosts that are listed under
+ * another address: one of the two is a hostname for the IPv4 address in the other.
+ *
+ * @param[in,out] app Application; gets the complete settings back.
+ * @param[in] full Complete settings, before any hosts were selected.
+ * @param[in] hosts Hosts to add, with their results.
+ * @param[out] added Number of hosts added.
+ * @return An empty string on success, otherwise an error message.
+ */
+std::string addChecked(App& app, const Config& full, const std::vector<std::pair<Host, HostStatus>>& hosts, int& added) {
+    app.cfg = full;
+    app.apply();
+    waitForResults(app);                   // finds the addresses of hosts that are listed by name
+    auto all = app.monitor.snapshot();
+    Config c = full;
+    for (auto& [h, s] : hosts) {
+        if (s.state == State::Unresolved) {
+            std::fprintf(stderr, "pingmonster-cli: %s was not added, because the name was not found.\n", clean(h.address).c_str());
+            continue;
+        }
+        const bool byIp = s.ip == h.address;
+        const auto same = std::find_if(c.hosts.begin(), c.hosts.end(), [&](const Host& x) {
+            return !s.ip.empty() && (x.address == s.ip || (byIp && all[x.id].ip == s.ip));
+        });
+        if (same != c.hosts.end()) {
+            std::fprintf(stderr, "pingmonster-cli: %s was not added, because it is already in the list as \"%s\".\n", clean(h.address).c_str(), clean(same->name).c_str());
+            continue;
+        }
+        Host n = h;
+        const std::string name = byIp ? reverseName(s.ip) : "";
+        if (!name.empty()) n.name = name;
+        n.group = kScannedGroup;
+        n.interval = c.defaultInterval;
+        all[c.addHost(n)] = s;             // so that the next host is compared with this one too
+        ++added;
+    }
+    if (!added) return "";
+    app.pauseAll = true;                   // no more pings are needed
+    return app.commit(c);
+}
+
+/**
  * @brief Carries out the "check" command.
  *
  * @param[in,out] app Application with the selected hosts; pinging starts here.
+ * @param[in] full Complete settings, before any hosts were selected.
+ * @param[in] unknown Ids of the selected hosts that are not in the settings.
  * @param[in] o Command line options.
  * @param[in] style How to print.
  * @return Exit code.
  */
-int runCheck(App& app, const Options& o, const Style& style) {
+int runCheck(App& app, const Config& full, const std::vector<int>& unknown, const Options& o, const Style& style) {
     app.pauseAll = false;
     app.apply();
     waitForResults(app);
     auto all = app.monitor.snapshot();
+    std::vector<std::pair<Host, HostStatus>> others;
     std::vector<Line> lines;
     std::vector<std::string> items;
     int online = 0, paused = 0;
     for (auto& h : app.cfg.hosts) {
         const HostStatus& s = all[h.id];
         const bool up = s.state == State::Online || s.state == State::OnlineNoPing;
+        const bool isNew = std::find(unknown.begin(), unknown.end(), h.id) != unknown.end();
+        if (isNew) others.push_back({h, s});
         online += up;
         paused += s.state == State::Paused;
         lines.push_back({{h.name, h.group, stateName(s.state), response(s.ms, s.via), h.address + (s.ip.empty() || s.ip == h.address ? "" : " (" + s.ip + ")")}, int(s.state)});
         items.push_back("{\"name\": " + jsonText(h.name) + ", \"address\": " + jsonText(h.address) + ", \"group\": " + jsonText(h.group) +
                         ", \"state\": " + jsonText(stateKey(s.state)) + ", \"online\": " + (up ? "true" : "false") +
                         ", \"response_ms\": " + jsonMs(s.ms) + ", \"answered\": " + (s.via.empty() ? up ? "\"ping\"" : "null" : jsonText(s.via)) +
-                        ", \"ip\": " + (s.ip.empty() ? "null" : jsonText(s.ip)) + ", \"detail\": " + jsonText(s.detail) + "}");
+                        ", \"ip\": " + (s.ip.empty() ? "null" : jsonText(s.ip)) + ", \"detail\": " + jsonText(s.detail) + ", \"new\": " + (isNew ? "true" : "false") + "}");
     }
     const int total = int(lines.size());
-    if (o.json) printJson(items, ", \"total\": " + std::to_string(total) + ", \"online\": " + std::to_string(online) + ", \"paused\": " + std::to_string(paused));
+    int added = 0;
+    const std::string err = o.add && !others.empty() ? addChecked(app, full, others, added) : "";
+    if (!err.empty()) added = 0;
+    if (o.json) printJson(items, ", \"total\": " + std::to_string(total) + ", \"online\": " + std::to_string(online) + ", \"paused\": " + std::to_string(paused) + ", \"added\": " + std::to_string(added));
     else if (lines.empty()) std::printf("No hosts.\n");
     else {
         printTable({"Host", "Group", "State", "Response", "Address"}, lines, app.cfg, style);
         std::printf("\n%d of %d online%s\n", online, total, paused ? (", " + std::to_string(paused) + " paused").c_str() : "");
+        if (added) std::printf("Added %d to the group \"%s\".\n", added, kScannedGroup);
     }
+    if (!err.empty()) return fail(err);
     return online + paused == total ? kOk : kNotOnline;
 }
 
@@ -260,6 +325,7 @@ int main(int argc, char** argv) {
     Style style = terminalStyle();
     if (!o.color) style.color = ColorMode::None;
     const bool live = o.command == Command::Live, scan = o.command == Command::Scan;
+    const bool anyHost = scan || (o.command == Command::Check && !o.names.empty());      // can work without settings
     if (live && !canRunLive()) return fail("The text interface needs a terminal. Use \"list\" or \"check\" to print to a file or another program.");
     if (!live && !isTerminal(Stream::Out)) { style.color = ColorMode::None; style.unicode = true; }
     Subnet net;
@@ -269,7 +335,7 @@ int main(int argc, char** argv) {
     const std::filesystem::path file = o.file.empty() ? App::defaultPath(programFolder()) : o.file;
     std::error_code ec;
     const bool exists = std::filesystem::exists(file, ec);
-    if (!exists && !live && !(scan && (o.add || o.file.empty())))
+    if (!exists && !live && !(anyHost && (o.add || o.file.empty())))
         return fail("There is no settings file at " + file.u8string() + ".");
     App app;
     app.keepsLog = live;
@@ -280,7 +346,9 @@ int main(int argc, char** argv) {
     for (auto& w : warnings) std::fprintf(stderr, "pingmonster-cli: %s\n", clean(w).c_str());
     if (!app.readable()) return kFailed;
     if (scan) return runScan(app, o, net, style);
-    const std::string why = selectHosts(app.cfg, o.names);
+    const Config full = app.cfg;
+    std::vector<int> unknown;
+    const std::string why = selectHosts(app.cfg, o.names, o.command == Command::Check ? &unknown : nullptr);
     if (!why.empty()) return fail(why);
-    return o.command == Command::List ? runList(app, o, style) : runCheck(app, o, style);
+    return o.command == Command::List ? runList(app, o, style) : runCheck(app, full, unknown, o, style);
 }

@@ -6,6 +6,6 @@
 
 namespace pm {
 
-constexpr const char* kVersion = "1.7.0";  ///< Program version.
+constexpr const char* kVersion = "1.8.0";  ///< Program version.
 
 } // namespace pm

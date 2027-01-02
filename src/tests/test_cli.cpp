@@ -30,9 +30,11 @@ static void options() {
     CHECK(o.error.empty() && o.command == Command::Check && o.json && !o.color && o.names.size() == 2 && o.names[1] == "-odd" && o.file.filename() == "a.ini");
     o = parseOptions({"scan", "10.0.0.0/24", "--add", "--no-arp"});
     CHECK(o.error.empty() && o.command == Command::Scan && o.add && !o.arp && o.subnet == "10.0.0.0/24");
+    o = parseOptions({"check", "10.0.0.5", "nas.local", "--add"});
+    CHECK(o.error.empty() && o.command == Command::Check && o.add && o.names.size() == 2);
     CHECK(parseOptions({"--help", "junk"}).help && parseOptions({"--version"}).version);
     for (auto& bad : std::vector<std::vector<std::string>>{{"chekc"}, {"--nope"}, {"--config"}, {"--config", "a", "b.ini"}, {"scan"}, {"scan", "a", "b"},
-                                                           {"a.ini", "b.ini"}, {"list", "--add"}, {"--json"}, {""}, {"--config", "a", "--config", "b"}})
+                                                           {"a.ini", "b.ini"}, {"list", "--add"}, {"list", "a", "--add"}, {"check", "--add"}, {"check", "a", "--no-arp"}, {"--add"}, {"--json"}, {""}, {"--config", "a", "--config", "b"}})
         CHECK(!parseOptions(bad).error.empty());
 }
 

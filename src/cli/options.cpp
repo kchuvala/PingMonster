@@ -13,14 +13,16 @@ const char* const kCliUsage =
     "  pingmonster-cli [FILE.ini]             Text interface (press M for the menu, ? for help)\n"
     "  pingmonster-cli list [NAME...]         List hosts without pinging them\n"
     "  pingmonster-cli check [NAME...]        Ping hosts once and print the results\n"
+    "  pingmonster-cli check ADDRESS... --add Also add hosts that are not in the list\n"
     "  pingmonster-cli scan SUBNET [--add]    Find hosts, for example in 192.168.1.0/24\n"
     "\n"
     "NAME is the name or address of a host, or the name of a group. Without one, all hosts are used.\n"
+    "check also pings hostnames and IPv4 addresses that are not in the list.\n"
     "\n"
     "Options:\n"
     "  --config FILE.ini   Use this settings file instead of the default one\n"
     "  --json              Print JSON (list, check and scan)\n"
-    "  --add               Add new hosts found by a scan to the group \"Scanned\"\n"
+    "  --add               Add new hosts to the group \"Scanned\" (check and scan)\n"
     "  --no-arp            Scan with pings only\n"
     "  --no-color          Do not use colors\n"
     "  --version           Print the version\n"
@@ -29,7 +31,7 @@ const char* const kCliUsage =
     "Exit codes:\n"
     "  0  success; for \"check\", every host that is not paused is online\n"
     "  1  \"check\": at least one host is not online; \"scan\": no hosts found\n"
-    "  2  an error, such as an unknown name or a settings file that cannot be read\n";
+    "  2  an error, such as an invalid address or a settings file that cannot be read\n";
 
 /**
  * @brief Parses the command line of the console program.
@@ -77,7 +79,9 @@ Options parseOptions(const std::vector<std::string>& args) {
         if (words.size() != 2) o.error = "scan needs one subnet, like 192.168.1.0/24.";
         else o.subnet = words[1];
     } else o.names.assign(words.begin() + 1, words.end());
-    if (o.error.empty() && o.command != Command::Scan && (o.add || !o.arp)) o.error = "--add and --no-arp can only be used with scan.";
+    if (o.error.empty() && !o.arp && o.command != Command::Scan) o.error = "--no-arp can only be used with scan.";
+    if (o.error.empty() && o.add && o.command != Command::Scan && o.command != Command::Check) o.error = "--add can only be used with check or scan.";
+    if (o.error.empty() && o.add && o.command == Command::Check && o.names.empty()) o.error = "check --add needs the address of at least one host.";
     if (o.error.empty() && !file.empty()) o.file = std::filesystem::absolute(std::filesystem::u8path(file));
     return o;
 }

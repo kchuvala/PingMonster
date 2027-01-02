@@ -47,12 +47,14 @@ On Linux, `sudo make install` adds the GUI program to the applications menu, and
 ## Debian / Ubuntu package
 
 ```sh
-sudo apt install ./pingmonster_1.7.0_amd64.deb       # windowed program, with anything it needs
-sudo apt install ./pingmonster-cli_1.7.0_amd64.deb   # console program; does not need GTK
+sudo apt install ./pingmonster_1.8.0_amd64.deb       # windowed program, with anything it needs
+sudo apt install ./pingmonster-cli_1.8.0_amd64.deb   # console program; does not need GTK
 sudo apt remove pingmonster pingmonster-cli          # uninstall; your settings are kept
 ```
 
 `make deb` rebuilds both packages into `build/` for the system it runs on (needs `dpkg-dev`).
+
+On Debian et al, `make all` does everything in one go: the Linux programs, both packages, the Windows programs, the code reference, and the tests. It needs all the tools named above, plus `doxygen`. In MSYS2, it builds the Windows programs and the code reference, and runs the tests.
 
 ## Using PingMonster
 
@@ -77,6 +79,7 @@ pingmonster-cli                              # text interface; press M for the m
 pingmonster-cli list                         # list configured hosts without pinging them
 pingmonster-cli check                        # ping every host once and print the results
 pingmonster-cli check "TV Boxes" 10.0.0.5    # ping only the specified groups/names/addresses and exit
+pingmonster-cli check 10.0.0.5 --add         # ping any host, and add it to the "Scanned" group if it is new
 pingmonster-cli scan 192.168.1.0/24 --add    # scan the specified subnet and add new hosts to the "Scanned" group
 pingmonster-cli --help                       # list every command line operation and option
 ```

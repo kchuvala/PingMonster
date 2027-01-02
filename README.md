@@ -1,7 +1,11 @@
 ![PingMonster](res/pingmonster-logo.png)
 
 # PingMonster
-
+<!-- @cond GITHUB_ONLY
+-->
+[![GitHub release (latest by date)](https://img.shields.io/github/v/release/kchuvala/PingMonster?include_prereleases)](https://github.com/kchuvala/PingMonster/releases/latest)
+<!-- @endcond
+-->
 This application monitors a list of network hosts by pinging each one at a particular interval. 
 
 PingMonster compiles in 4 forms:

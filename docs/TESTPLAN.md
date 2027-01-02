@@ -1,6 +1,10 @@
-# Test Plan
+# PingMonster Test Plan
 
-This document describes how PingMonster is tested, what each automated test case covers, and what still has to be checked by hand. It describes version 1.8.0. For the design behind it, see [Design and Architecture](architecture.md).
+This doc describes how PingMonster is tested, what each test case covers, and what things still must be checked by hand. 
+
+This doc is current as of v1.8.0. 
+
+For design and architecture notes on PingMonster (helpful to understand some tests), see [Design and Architecture](architecture.md).
 
 **Contents**
 
@@ -14,19 +18,19 @@ This document describes how PingMonster is tested, what each automated test case
 
 ## Approach
 
-There are two automated test programs. They need no test framework, only the C++ compiler that builds PingMonster.
+There are two automated test programs. They need no test framework, they are written in C++, and compiled with the same compiler used to build PingMonster.
 
 | Program | Source | Tests |
 |---|---|---|
 | `test_core` | `src/tests/test_core.cpp` | The shared code in `src/core/`, which all four programs use |
-| `test_cli` | `src/tests/test_cli.cpp` | The command line, text output and text interface of `pingmonster-cli` |
+| `test_cli` | `src/tests/test_cli.cpp` | The command line, text output and the console/text interface of `pingmonster-cli` |
 
 The approach follows from how the code is divided:
 
 - **Most logic is in the shared core,** so one set of tests covers what the windowed and terminal programs have in common.
 - **Fake network:** pinging, scanning and the checks for silent hosts are tested with made-up replies. That makes it possible to test lost packets, missing permissions, and slow or silent hosts on any computer. A few cases send real pings, mostly to this computer.
 - **Real files:** tests of settings and logs write to a temporary folder, and remove most of it afterwards. Your own settings are not touched.
-- **Real screens:** the text interface is drawn on a screen in memory. The tests press keys, click on what they see, and read the result from the screen and the settings.
+- **Real screens:** the console text interface is drawn on a screen in memory. The tests press keys, click on what they see, and read the result from the screen and the settings.
 - **Real time:** tests of intervals and retries wait for them to happen, so the whole run takes about 25 seconds.
 
 The same tests run on Linux and on Windows. What only the platform can do, such as drawing a window, is checked [by hand](#manual-checks).
@@ -192,7 +196,7 @@ The name before each colon is a function in `src/tests/test_cli.cpp`, in the ord
 - Makes control characters harmless, so that a host's name cannot send commands to the terminal.
 - Falls back to plain ASCII for terminals without Unicode.
 - Chooses the right escape codes for 16, 256 and all colors, and none without color.
-- Writes correct JSON text.
+- Writes correctly-formatted JSON output when `--json` is specified.
 
 ### mainScreen: the main screen
 
@@ -230,9 +234,9 @@ The name before each colon is a function in `src/tests/test_cli.cpp`, in the ord
 
 ## Manual checks
 
-Do these before a release. They cover what the automated tests cannot see.
+These cover the things that the automated tests cannot.  All should be verified before issuing a new release. _Should_ be.  YMMV!
 
-**Windowed programs,** on Linux and on a Windows PC:
+**GUI versions,** on both Linux and Windows:
 
 1. Start with a new settings file. Add, edit and remove a host.
 2. Scan a subnet, and add some of the hosts found.
@@ -241,7 +245,7 @@ Do these before a release. They cover what the automated tests cannot see.
 5. Check the size of the text and tiles at another display scale and list font.
 6. Close and restart. The window size, hosts and settings should be back.
 
-**Text interface,** in Windows Terminal and a Linux terminal:
+**Console versions,** e.g. in Windows Terminal, and on a Linux terminal (whether native or in a console app under a GUI, but I prefer a non-GUI environment to test:
 
 1. Check that the colors and window borders look right.
 2. Check the arrow keys, Esc, the function keys and the mouse.
@@ -266,15 +270,15 @@ Do these before a release. They cover what the automated tests cannot see.
 
 - **The windowed programs** (`src/gtk/` and `src/win32/`) have no automated tests. They contain little logic, but mistakes in them are only found by hand.
 - **Running the commands:** the tests cover the options of `list`, `check` and `scan`, but not their output, exit codes or `check --add`. That code is in `src/cli/main_cli.cpp`.
-- **Real terminals:** the tests give keys directly to the text interface. They don't show whether a terminal sends the right codes.
+- **Real terminals:** the tests give keys directly to the console/text interface. They don't show whether a terminal sends the _right_ codes.
 - **ARP:** a real ARP answer needs another device, so only the cases without an answer are automated.
-- **Long runs:** there is no test of memory use or stability over days.
-- **Automation:** the tests run only when someone starts them. They are not run by GitHub, and the share of the code that they reach is not measured.
+- **Long runs:** there is no test of memory use or stability over days.  Need to prove it doesn't leak.
+- **Automation:** the tests run only when you run them! (IOW, they are not run by GitHub or any other automation tool).  I should do something about that... someday.
 
 ## Adding a test
 
 1. Add the checks to the function that covers the subject, or write a new one and call it in `main()` at the end of the file.
 2. Use `CHECK(condition)` for each thing that must be true.
 3. Use fake pings where possible. The constructors of pm::Monitor and pm::Scanner accept them.
-4. When you fix a bug, first add a check that fails because of it.
-5. Describe the new case in this document.
+4. Use TDD!  To fix a bug, first add a check that fails because of it, and only passes when the bug is fixed.
+5. Come back here and describe the new case in this document. (Claude is *spectacular* at doing this for you.)

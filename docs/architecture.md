@@ -95,3 +95,5 @@ If you change this code:
 ## Testing without a network
 
 Monitor and Scanner get their ping functions as constructor arguments. The tests in src/tests/test_core.cpp pass in fake ones, so most of them need no network. src/tests/test_cli.cpp draws the text interface on a screen in memory and types keys into it.
+
+The [Test Plan](TESTPLAN.md) describes the overall approach, every test case, and what is checked by hand.

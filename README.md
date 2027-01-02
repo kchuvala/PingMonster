@@ -42,7 +42,7 @@ The Windows versions are single-file .EXEs with no DLLs or .Net dependencies (IO
 
 On Linux, `sudo make install` adds the GUI program to the applications menu, and `sudo make install-cli` installs the console program. 
 
-`make test` runs the tests; note that some tests require a working network, so if you're in a disconnected VM, the only thing you can ping is localhost.
+`make test` runs the tests; note that some tests require a working network, so if you're in a disconnected VM, the only thing you can ping is localhost. The [Test Plan](docs/TESTPLAN.md) describes the approach and every test case.
 
 ## Debian / Ubuntu package
 
@@ -96,9 +96,9 @@ Be a good cybercitizen; scan only networks that you are allowed to scan!  PingMo
 - `src/win32/`, `src/gtk/`: the windowed programs
 - `src/cli/`: the console program
 - `src/third_party/ftxui/`: [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 7.0.3, the library behind the text interface. It is included, so there is nothing extra to install
-- `src/tests/`: tests
+- `src/tests/`: tests; see the [Test Plan](docs/TESTPLAN.md)
 - `Doxyfile`: settings for the code reference. `make docs` (needs `doxygen`) writes it to `build/docs/html/index.html` and reports anything left undocumented. It leaves out the GTK sources and anonymous namespaces.
-- `docs/`: the [User's Guide](docs/users-guide.md) with its screenshots, [Design and Architecture](docs/architecture.md) with diagrams of the threads, event loops and main structures, and extra pages for the code reference
+- `docs/`: the [User's Guide](docs/users-guide.md) with its screenshots, [Design and Architecture](docs/architecture.md) with diagrams of the threads, event loops and main structures, the [Test Plan](docs/TESTPLAN.md), and extra pages for the code reference
 - `res/`: icons and logo. `pingmonster.svg` is the icon, `pingmonster-small.svg` the simpler drawing used up to 32 pixels, and `pingmonster-logo.svg` and `pingmonster-logo-dark.svg` the logo for light and dark backgrounds.
 
 ## License

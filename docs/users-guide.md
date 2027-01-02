@@ -9,7 +9,7 @@ It comes as two programs for Windows and two for Linux:
 | With a window | `PingMonster.exe` | `pingmonster` |
 | For a terminal | `pingmonster-cli.exe` | `pingmonster-cli` |
 
-All of them work the same way and use the same kind of settings file. This guide describes version 1.7.0.
+All of them work the same way and use the same kind of settings file. This guide describes version 1.8.0.
 
 **Contents**
 
@@ -39,8 +39,8 @@ The programs are not signed, so Windows may show a warning the first time you st
 ### Debian and Ubuntu
 
 ```sh
-sudo apt install ./pingmonster_1.7.0_amd64.deb       # the program with a window
-sudo apt install ./pingmonster-cli_1.7.0_amd64.deb   # the terminal program; does not need a desktop
+sudo apt install ./pingmonster_1.8.0_amd64.deb       # the program with a window
+sudo apt install ./pingmonster-cli_1.8.0_amd64.deb   # the terminal program; does not need a desktop
 ```
 
 Start PingMonster from the applications menu, or type `pingmonster`. To remove both:
@@ -254,7 +254,8 @@ These commands print a result and exit.
 |---|---|
 | `pingmonster-cli list` | Lists the hosts without pinging them |
 | `pingmonster-cli check` | Pings every host once and prints the results |
-| `pingmonster-cli check "TV Boxes" 10.0.0.5` | Checks only these groups, names or addresses |
+| `pingmonster-cli check "TV Boxes" 10.0.0.5` | Checks only these groups, names or addresses. Addresses don't have to be in your list |
+| `pingmonster-cli check 10.0.0.5 nas.local --add` | Checks these hosts, and adds the ones that are not in your list to the group "Scanned" |
 | `pingmonster-cli scan 192.168.1.0/24` | Scans a subnet |
 | `pingmonster-cli scan 192.168.1.0/24 --add` | Scans and adds new hosts to the group "Scanned" |
 
@@ -270,7 +271,16 @@ Printer      Computers  Online   4 ms      printer.lan (192.168.1.9)
 2 of 3 online
 ```
 
-`list` and `check` never change the settings file. `check` retries a failed ping like the other programs do, so a host that is offline takes a few seconds.
+`check` retries a failed ping like the other programs do, so a host that is offline takes a few seconds.
+
+**Hosts that are not in your list:** `check` takes any name that it doesn't know as a hostname or IPv4 address, and pings it. This works even without a settings file. A mistyped name is therefore shown as "Name not found".
+
+With `--add`, `check` also saves those hosts in the group "Scanned", even if they are offline. It tells you about the ones it leaves out:
+
+- a name that was not found, because it is probably a typing error
+- a host that is already in your list under its other address, such as `192.168.1.9` for `printer.lan`
+
+Without `--add`, `check` does not change your list of hosts, and `list` never does.
 
 ### Options
 
@@ -278,7 +288,7 @@ Printer      Computers  Online   4 ms      printer.lan (192.168.1.9)
 |---|---|
 | `--config FILE.ini` | Use this settings file |
 | `--json` | Print JSON |
-| `--add` | With `scan`: add the new hosts |
+| `--add` | With `check` and `scan`: add hosts that are not in your list yet |
 | `--no-arp` | With `scan`: use pings only |
 | `--no-color` | Do not use colors |
 | `--version`, `--help` | Print the version or a summary of the commands |
@@ -289,7 +299,7 @@ Printer      Computers  Online   4 ms      printer.lan (192.168.1.9)
 |---|---|
 | 0 | Success. For `check`, every host that is not paused is online |
 | 1 | `check`: at least one host is not online. `scan`: no hosts were found |
-| 2 | An error, such as an unknown name or a settings file that cannot be read |
+| 2 | An error, such as an invalid address or a settings file that cannot be read |
 
 ### Examples
 
@@ -318,7 +328,7 @@ pingmonster-cli check --json | jq -r '.hosts[] | select(.online == false and .st
 PingMonster can keep a log of what happened while it was running. To turn it on, open Settings, go to the General tab and check **Write a log of state changes and errors**.
 
 ```
-2026-12-31 19:20:05  START  PingMonster 1.7.0, settings file /home/ann/.config/pingmonster/PingMonster.ini
+2026-12-31 19:20:05  START  PingMonster 1.8.0, settings file /home/ann/.config/pingmonster/PingMonster.ini
 2026-12-31 19:20:05  STATE  Printer (printer.lan, 192.168.1.9): Online, 4 ms
 2026-12-31 19:41:12  STATE  Printer (printer.lan, 192.168.1.9): Offline (was Online)
 2026-12-31 19:55:30  STOP   PingMonster was closed

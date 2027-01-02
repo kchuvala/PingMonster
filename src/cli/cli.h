@@ -27,7 +27,7 @@ struct Options {
     bool version = false;                  ///< True if the version was requested.
     bool json = false;                     ///< True to print JSON instead of a table.
     bool color = true;                     ///< False if color was turned off.
-    bool add = false;                      ///< True to add the hosts found by a scan to the settings.
+    bool add = false;                      ///< True to add new hosts to the settings.
     bool arp = true;                       ///< False to scan without ARP.
     std::filesystem::path file;            ///< Settings file to use; empty for the default.
     std::vector<std::string> names;        ///< Hosts, addresses or groups to list or check; empty for all.
